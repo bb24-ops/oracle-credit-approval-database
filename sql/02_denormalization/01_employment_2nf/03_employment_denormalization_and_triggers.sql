@@ -14,19 +14,14 @@ END;
 ALTER TABLE Zaposlenje ADD (nazivPoslodavca VARCHAR2(200 CHAR));
 
 -- Postojeca zaposlenja dobijaju kopiju pre ukljucivanja zastitnog trigera.
-UPDATE Zaposlenje z
-   SET nazivPoslodavca = (
-       SELECT p.naziv FROM Poslodavac p WHERE p.mbPoslodavca = z.mbPoslodavca
+UPDATE Zaposlenje z SET nazivPoslodavca = (
+        SELECT p.naziv 
+        FROM Poslodavac p 
+        WHERE p.mbPoslodavca = z.mbPoslodavca
    );
 COMMIT;
 
 ALTER TABLE Zaposlenje MODIFY (nazivPoslodavca NOT NULL);
-
-
-
-
-
-
 
 CREATE OR REPLACE PACKAGE pkg_zaposlenje AS
     g_kaskada BOOLEAN := FALSE;
@@ -34,15 +29,14 @@ END pkg_zaposlenje;
 /
 SHOW ERRORS PACKAGE pkg_zaposlenje
 
--- JMBG i mbPoslodavca postojeceg zaposlenja ne menjamo u ovom primeru.
--- Pri unosu naziv uvek preuzimamo iz Poslodavac, cak i ako je unet pogresan.
+
 CREATE OR REPLACE TRIGGER tbi_zaposlenje_naziv
 BEFORE INSERT ON Zaposlenje
 FOR EACH ROW
 BEGIN
     SELECT naziv INTO :NEW.nazivPoslodavca
-      FROM Poslodavac
-     WHERE mbPoslodavca = :NEW.mbPoslodavca
+    FROM Poslodavac
+    WHERE mbPoslodavca = :NEW.mbPoslodavca
        FOR UPDATE;
 EXCEPTION
     WHEN NO_DATA_FOUND THEN
@@ -91,13 +85,13 @@ END;
 SHOW ERRORS TRIGGER tau_poslodavac_naziv
 
 SELECT t.trigger_name, t.status, o.status AS kompilacija
-  FROM user_triggers t JOIN user_objects o
-    ON o.object_name = t.trigger_name AND o.object_type = 'TRIGGER'
- WHERE t.trigger_name IN ('TBI_ZAPOSLENJE_NAZIV', 'TBU_ZAPOSLENJE_NAZIV', 'TAU_POSLODAVAC_NAZIV')
- ORDER BY t.trigger_name;
+FROM user_triggers t JOIN user_objects o ON o.object_name = t.trigger_name AND o.object_type = 'TRIGGER'
+WHERE t.trigger_name IN ('TBI_ZAPOSLENJE_NAZIV', 'TBU_ZAPOSLENJE_NAZIV', 'TAU_POSLODAVAC_NAZIV')
+ORDER BY t.trigger_name;
 
 PROMPT === Posle denormalizacije: naziv citamo bez JOIN-a ===
 
 COLUMN nazivPoslodavca FORMAT A30
 SELECT JMBG, mbPoslodavca, pozicija, nazivPoslodavca
-  FROM Zaposlenje ORDER BY JMBG;
+FROM Zaposlenje 
+ORDER BY JMBG;
