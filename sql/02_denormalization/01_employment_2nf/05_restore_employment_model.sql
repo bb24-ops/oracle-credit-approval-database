@@ -11,9 +11,11 @@ BEGIN
         RAISE_APPLICATION_ERROR(-20001, 'Izaberi konekciju BP3 Novi projekat / FREEPDB1.');
     END IF;
 
-    SELECT COUNT(*) INTO l_broj FROM user_tables WHERE table_name = 'ZAPOSLENJE';
+    SELECT COUNT(*) INTO l_broj 
+    FROM user_tables 
+    WHERE table_name = 'ZAPOSLENJE';
     IF l_broj = 0 THEN
-        RAISE_APPLICATION_ERROR(-20002, 'Prvo napravi pocetne tabele skriptom 02.');
+        RAISE_APPLICATION_ERROR(-20002, 'Prvo napravi pocetne tabele.');
     END IF;
 
     -- Uklanjamo samo tri trigera prvog primera, ako postoje.
@@ -26,15 +28,17 @@ BEGIN
         EXECUTE IMMEDIATE 'DROP TRIGGER ' || triger.trigger_name;
     END LOOP;
 
-    SELECT COUNT(*) INTO l_broj FROM user_objects
-     WHERE object_name = 'PKG_ZAPOSLENJE' AND object_type = 'PACKAGE';
+    SELECT COUNT(*) INTO l_broj 
+    FROM user_objects
+    WHERE object_name = 'PKG_ZAPOSLENJE' AND object_type = 'PACKAGE';
     IF l_broj = 1 THEN
         EXECUTE IMMEDIATE 'DROP PACKAGE pkg_zaposlenje';
     END IF;
 
     -- Brise se redundantna kolona; redovi zaposlenja i izvorni nazivi ostaju.
-    SELECT COUNT(*) INTO l_broj FROM user_tab_columns
-     WHERE table_name = 'ZAPOSLENJE' AND column_name = 'NAZIVPOSLODAVCA';
+    SELECT COUNT(*) INTO l_broj 
+    FROM user_tab_columns
+    WHERE table_name = 'ZAPOSLENJE' AND column_name = 'NAZIVPOSLODAVCA';
     IF l_broj = 1 THEN
         EXECUTE IMMEDIATE 'ALTER TABLE Zaposlenje DROP COLUMN nazivPoslodavca';
     END IF;
