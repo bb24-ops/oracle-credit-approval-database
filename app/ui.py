@@ -235,10 +235,18 @@ class DatabaseApp:
         if record is not None:
             self.open_record_form(record)
 
+    def get_key_parameters(self, table_name, record):
+        config = TABLES[table_name]
+        values = dict(zip((column[0] for column in config["columns"]), record))
+        # Kod slozenog kljuca koristimo sve njegove delove.
+        return {f"key_{name}": values[name] for name in config["key_fields"]}
+
     def open_record_form(self, record=None):
         self.form_table = self.current_table
         config = TABLES[self.form_table]
-        self.original_key = record[0] if record is not None else None
+        self.original_key = (
+            self.get_key_parameters(self.form_table, record) if record is not None else None
+        )
         self.form = tk.Toplevel(self.root)
         self.form.title(f"{self.form_table} - {'Unos' if record is None else 'Izmena'}")
         height = 130 + len(config["columns"]) * 35
@@ -249,16 +257,20 @@ class DatabaseApp:
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(1, weight=1)
         self.form_values = {}
+        self.original_values = {}
         for index, (name, label, width) in enumerate(config["columns"]):
             value = record[index] if record is not None else None
             variable = tk.StringVar(master=self.form, value="" if value is None else str(value))
             self.form_values[name] = variable
-            if name == config["date_field"]:
+            self.original_values[name] = variable.get()
+            if name in config["date_fields"]:
                 label += " (DD.MM.YYYY)"
             ttk.Label(frame, text=label).grid(
                 row=index, column=0, sticky="w", padx=(0, 14), pady=7
             )
             entry = ttk.Entry(frame, textvariable=variable)
+            if record is not None and name in config.get("readonly_on_edit", ()):
+                entry.state(["readonly"])
             entry.grid(row=index, column=1, sticky="ew", pady=7)
             if index == 0:
                 entry.focus_set()
@@ -277,7 +289,15 @@ class DatabaseApp:
             sql = config["insert"]
         else:
             sql = config["update"]
-            parameters["original_key"] = self.original_key
+            parameters.update(self.original_key)
+            optional_updates = []
+            # Neizmenjene izvedene kolone ne navodimo u UPDATE-u.
+            for name, assignment in config.get("optional_updates", {}).items():
+                if parameters[name] == self.original_values[name]:
+                    parameters.pop(name)
+                else:
+                    optional_updates.append(", " + assignment)
+            sql = sql.replace("{optional_updates}", "".join(optional_updates))
         self.save_button.state(["disabled"])
         try:
             changed = self.execute_change(sql, parameters, parent=self.form)
@@ -300,12 +320,16 @@ class DatabaseApp:
         if record is None:
             return
         name = self.current_table
+        parameters = self.get_key_parameters(name, record)
+        key_text = ", ".join(
+            f"{field}={parameters[f'key_{field}']}" for field in TABLES[name]["key_fields"]
+        )
         confirmed = messagebox.askyesno(
-            "Brisanje zapisa", f"Obrisati zapis iz {name} sa ključem {record[0]}?", parent=self.root
+            "Brisanje zapisa", f"Obrisati zapis iz {name} sa ključem {key_text}?", parent=self.root
         )
         if not confirmed:
             return
-        changed = self.execute_change(TABLES[name]["delete"], {"record_key": record[0]})
+        changed = self.execute_change(TABLES[name]["delete"], parameters)
         if changed is not None:
             self.refresh()
             messagebox.showinfo("Rezultat brisanja", f"Broj obrisanih redova: {changed}.", parent=self.root)
