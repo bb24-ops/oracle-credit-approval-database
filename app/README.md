@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies and banks. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places and municipalities. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -70,6 +70,8 @@ Choose **Tabele** in the menu bar:
 | `VrstaKredita` | Loan type ID and unique loan type name. |
 | `Valuta` | Currency ID, unique code and currency name. |
 | `Banka` | Bank ID, name and unique bank code. |
+| `Mesto` | Place ID, name and municipality ID. |
+| `Opstina` | Municipality ID and name. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -251,6 +253,18 @@ Choose **Tabele > Banka**. The form contains three editable fields: `idBanke`, `
 
 Updates locate a bank by its original ID. Income records reference `PodatakOPrimanju.idBanke`; the existing foreign key prevents deletion or ID changes of a bank still in use. Editing a bank name keeps those references. The salary-account checks use `sifraBanke` when an income record is inserted or updated. The bank form sends only its own row changes and adds no validation, triggers or schema changes.
 
+## Places
+
+Choose **Tabele > Mesto**. The form contains three editable fields: `idMesta`, `nazivMesta` and `idOpstine`. Enter an unused numeric place ID, a name and an existing municipality ID from `Opstina`. Oracle enforces the primary key, required name/municipality, 100-character name limit and municipality foreign key. The name is not constrained to be unique. Numeric IDs are converted in SQL; the application adds no business checks.
+
+Updates locate the place by its original ID. Its name and municipality can be edited. Clients, employers, decisions, contracts and the separate vertical-partitioning detail table reference places; existing foreign keys reject deletion or ID modification while such references exist. Original database errors are displayed after rollback, and rejected saves retain their input. No database schema changes or new triggers are required.
+
+## Municipalities
+
+Choose **Tabele > Opstina**. The form contains two editable fields: `idOpstine` and `nazivOpstine`. Enter an unused numeric ID and a name. Oracle enforces the primary key, required name and existing 100-character column limit. Municipality names have no UNIQUE constraint. The application forwards bound SQL values and displays original database errors after rollback, preserving rejected form input.
+
+Updates locate a municipality by its original ID. `Mesto.idOpstine` references municipalities; the existing foreign key prevents deleting or changing the ID of one still referenced by a place. Renaming it keeps those ID links. To assign a place to another municipality, use the `Mesto` form. No new dependencies, schema changes, triggers or application-side business rules are introduced.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -301,7 +315,15 @@ Updates identify the record using every part of its original primary key. Forms 
 
 26. Add an unused bank ID/name with a unique code, edit it and delete it while it has no references. Verify that a text code with leading zeroes is preserved. Try a duplicate ID/code, missing values, a nonnumeric ID, a name longer than 100 characters and a code longer than 3 characters. Confirm that income records prevent deletion or ID changes of their bank, and that renaming the bank preserves the income links.
 
+27. Add a place using an unused ID and an existing municipality, edit its name/municipality, then delete it while it has no references. Try a duplicate ID, missing fields, nonnumeric IDs, an unknown municipality and a name longer than 100 characters. Confirm that referenced places cannot be deleted or have their ID changed, while name edits keep related IDs intact.
+
+28. Add, edit and delete an unused municipality. Try a duplicate ID, missing ID/name, a nonnumeric ID and a name longer than 100 characters. Rename a referenced municipality and verify that places keep its ID. Attempt to delete or change the ID of that municipality and confirm the foreign key error. Names are not required to be unique.
+
 ## Verification
+
+The owner confirmed place CRUD against Oracle. Municipality verification reuses the existing lookup GUI checks for insert/update/delete, invalid input, rollback, repeated names and protection of municipality references from places. Local adapters do not verify native Oracle execution; confirm these operations through the live application.
+
+The owner confirmed bank CRUD against Oracle. The place extension reuses the existing CRUD forms and database error/transaction handling. Local verification covers the place-to-municipality relationship and protection of places referenced by other tables; confirm native constraints against the live Oracle database through the application.
 
 The owner confirmed currency CRUD against Oracle. Bank verification reuses the existing three-field GUI checks for text codes, name changes, invalid input, rollback and income-reference protection. Local adapters do not execute Oracle-specific salary-account triggers; confirm live Oracle behavior through the application.
 
