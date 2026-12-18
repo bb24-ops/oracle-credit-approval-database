@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income and monthly income records. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions and loan contracts. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -55,6 +55,9 @@ Choose **Tabele** in the menu bar:
 | `Zaposlenje` | Client JMBG, employer registration number, employment type, start/end dates, occupation, position and the stored employer name. |
 | `PodatakOPrimanju` | Income ID, amount, salary account, bank ID, payment flags, employment pair, average gross/net income and latest net income. |
 | `MesecnoPrimanje` | Income ID, year, month, gross amount and net amount. |
+| `ZahtevZaKredit` | Request number, loan type/currency IDs, requested amount, term, grace period, deposit/down-payment percentages, account, income ID, copied JMBG and information profile ID. |
+| `Odluka` | Decision number/date, approved amount, term, interest rates, monthly installment, repayment method, request/staff/status/place IDs and copied status name. |
+| `UgovorOKreditu` | Contract number, conclusion/repayment/conditional-rate dates, amount, currency, term, rates, decision/place/signer/type IDs and copied signer names. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -118,6 +121,36 @@ For a live demonstration, first create an income record with no monthly details.
 
 With the existing calculation triggers enabled, the parent should show average gross `155000`, average net `110000` and latest net `115000`. Change November's net amount to `120000` and reload the parent: average net becomes `111666.67` and latest net becomes `120000`. Delete November: with only two months remaining, both averages become NULL, while latest net becomes October's `110000`. Deleting all remaining months makes latest net NULL as well. These results follow the existing database calculation rules.
 
+## Loan requests
+
+Choose **Tabele > ZahtevZaKredit**. The form includes all twelve columns of the final table, using `idVrsteKredita` and `idValute` rather than the removed text attributes. `idInformacija` links the request to an existing `OpsteInformacije` profile. Request numbers, IDs, amounts, months and percentages are converted with `TO_NUMBER`; the account number and JMBG remain text.
+
+For a first live test, choose an unused request number, an existing account and an income record belonging to that account's owner. The income record must not already be used by another request. In the original seed data, loan type `1` means cash loan, currency `1` means RSD, and information profile `1` is the standard illustrative profile. Enter these IDs explicitly, plus an example amount and term. Grace/deposit/down-payment fields can be `0` for the basic example. Leave JMBG empty so the existing insert trigger copies the account owner's JMBG. Empty required IDs are sent as NULL and do not invoke column defaults.
+
+All request fields remain editable so the original database rules can be demonstrated. For UPDATE, unchanged `brojRacuna` and `JMBG` are omitted, using fixed optional SQL assignment fragments. This matters because the existing JMBG protection trigger permits an UPDATE that includes the account column: always submitting it could mask a direct JMBG edit by making the other trigger overwrite it. With unchanged account omitted, a direct JMBG edit reaches the protection trigger and shows its original error. Changing the account includes its assignment, allowing the existing trigger to refresh JMBG from that account. If both are edited, the account's owner still determines the stored JMBG.
+
+The two existing composite foreign keys require the account and income record to agree on the same JMBG. Changing to an account with another owner therefore requires a matching income record in the same save. The UNIQUE constraint permits an income record to be used by at most one request. The application does not copy the owner itself, bypass triggers or change related records. A request already referenced by `Odluka` may reject a primary key change or deletion; Oracle's error is displayed and the operation rolls back.
+
+## Credit decisions
+
+Choose **Tabele > Odluka**. All fourteen columns of the final decision table appear in the display and form. The table uses `idNacinaOtplate` rather than the removed text repayment-method attribute and no longer includes `vrstaProizvoda`. Enter the decision date as `DD.MM.YYYY`; Oracle converts it with `TO_DATE`. Numeric fields and IDs use `TO_NUMBER`, and an empty optional amount/method is submitted as NULL.
+
+For a first live test, enter an unused decision number, a date, an existing request number and existing analyst, committee president, status and place IDs. Use an existing repayment-method ID when applicable. For an illustrative approved decision, enter its amount, term, rates and monthly installment. Leave `nazivStatusa` empty: the existing INSERT trigger retrieves the name from `KonacniStatus` using `idStatusa` and replaces any supplied name.
+
+All fields remain editable, including the decision number and copied name, so database constraints and trigger errors can be demonstrated. When saving an edit, unchanged `idStatusa` and `nazivStatusa` are omitted from UPDATE. Changing only the copied name therefore reaches the protection trigger rather than being masked by an unnecessary assignment of the unchanged status ID. Changing `idStatusa` includes that assignment and lets the existing trigger refresh the copied name. Editing both still leaves the selected status as the source of its name. All assignment fragments are fixed SQL strings; entered values remain bind parameters.
+
+The application does not calculate the installment, copy status names or manually update related rows. Oracle checks the existing request, staff, status, place and repayment-method references. A decision already used by `UgovorOKreditu` may reject a primary key change or deletion; the original database message is displayed and the operation rolls back. Source-name propagation remains the responsibility of the existing `KonacniStatus` trigger and can be demonstrated by renaming a status in SQL Developer until its own application menu is added.
+
+## Loan contracts
+
+Choose **Tabele > UgovorOKreditu**. The display and form contain all fifteen columns of the final table, including `idValute`, `imePotpisnika` and `prezimePotpisnika`. All three dates use `DD.MM.YYYY`: conclusion date and repayment start are required, while `datumPocetkaUslovneNKS` may remain empty. Oracle performs date/number conversion and validates the existing NOT NULL, positive amount/term, date-order and foreign key constraints.
+
+For a first live test, use an unused contract number and an existing approved decision that does not already have a contract. Copy its approved amount, term and rates; use the currency and loan type associated with its request. Enter existing place and authorized-signer IDs. In the original seed data, currency `1` is RSD and loan type `1` is cash loan. Enter a repayment start on or after the conclusion date. Leave both copied signer names empty so the existing INSERT trigger retrieves them from `OvlasceniPotpisnik`. The application does not automatically transfer financial terms from the decision or introduce additional business validations.
+
+All contract fields remain editable. Unchanged `idPotpisnika`, `imePotpisnika` and `prezimePotpisnika` are omitted from UPDATE using the existing fixed optional SQL assignment fragments. Changing only a copied name therefore reaches the protection trigger; an unnecessary assignment of the unchanged signer ID cannot hide that attempt. Changing `idPotpisnika` lets the existing trigger refresh both names, including when entered name copies are also modified. Oracle handles the copy and package flag; the application does not set flags or update signer records itself.
+
+The existing UNIQUE constraint allows at most one contract per decision. A contract referenced by `PlanOtplate` may reject a primary key change or deletion. These errors are displayed as returned by Oracle and the transaction rolls back. Renaming the source signer and verifying its cascade can be done in SQL Developer until `OvlasceniPotpisnik` receives its own application menu.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -147,6 +180,9 @@ Updates identify the record using every part of its original primary key. Forms 
 9. Add an income record using an existing employment pair and cash payment, edit its amount or payment method, then delete it while it has no dependents. Try a duplicate ID, a nonexistent employment pair and an invalid flag/payment combination to see database errors.
 10. On a record with populated averages/latest income, save an ordinary field change and check that derived values remain unchanged. Then attempt each derived-field edit to demonstrate the existing Oracle protection trigger. Confirm that requests/monthly details prevent deletion or key changes of referenced income records.
 11. Add, edit and delete monthly income using the example above. Verify that its three key fields are read-only on edit, that other rows sharing parts of the key stay unchanged, and that the parent view reflects the work of the existing calculation triggers. Also try an invalid month, a duplicate period and a nonexistent income ID.
+12. Add a request with an unused income record and a matching account, leaving JMBG empty. Verify that Oracle copies the owner. Edit an ordinary amount, then try a direct JMBG change to demonstrate its protection. Change the account together with matching income and verify the refreshed owner. Test a duplicate request number, already-used income, a mismatched income owner and missing lookup IDs. Delete an unreferenced test request and confirm that a request with a decision remains protected.
+13. Add a decision with existing reference IDs and an empty copied status name. Verify the retrieved name. Edit its date/amount normally, attempt a direct copied-name change, then change the status ID and verify the new name. Also try a duplicate decision number, an invalid/empty date and missing reference IDs. Delete an unreferenced test decision and confirm that a contract protects its referenced decision from deletion or key changes.
+14. Add a contract for an unused decision with both copied signer names empty. Verify the retrieved names and the three date fields, including an empty optional conditional-rate date. Edit an ordinary field, try direct first/surname edits, then choose another signer and verify both new copies. Test a decision already used by another contract, a nonexistent reference, zero amount/term and a repayment start before conclusion. Delete an unreferenced test contract and confirm that a repayment plan protects its referenced contract.
 
 ## Verification
 
@@ -161,3 +197,9 @@ The owner confirmed that account CRUD works against the existing Oracle database
 The owner also confirmed employment CRUD and its read-only edit keys against Oracle. Income checks use real Tkinter widgets and the local adapter to cover numeric IDs/amounts, nullable cash fields, three payment combinations, composite employment/bank foreign keys, payment constraints, unchanged derived-field omission, changed-field database errors, commit/rollback and dependent-record protection. Fixture guards model the UI-facing rejection of derived-field assignments; Oracle account ownership/checksum checks, insert initialization and calculation procedures still require a live Oracle demonstration.
 
 The owner confirmed income CRUD against Oracle. Monthly-income local checks cover all five fields, editable keys on insert/read-only keys on edit, targeting by the original three-part key, preservation of neighboring rows, nullable/decimal amounts, duplicate/required-key/FK/month-range/numeric errors, cancellation, commit and rollback. The local adapter does not execute the Oracle calculation triggers; confirm their effects using the monthly-income demonstration above.
+
+Loan-request checks cover twelve editable fields, numeric and NULL handling, optional account/JMBG assignments, primary key changes, lookup foreign keys, unique income use, matching account/income identity, rollback, delete cancellation/success and a dependent decision's foreign key. The local adapter simulates the relevant BEFORE-trigger owner copying and protection to test the interface's SQL and error handling. It does not execute Oracle property graph objects, triggers or procedures; demonstrate their actual behavior against the live Oracle instance using the steps above.
+
+The owner confirmed request CRUD against Oracle. Decision local checks cover fourteen editable fields, date/decimal/NULL round trips, optional status assignments, copy replacement/protection in the fixture, status changes, required/unique/foreign key errors, primary key changes, rollback, delete cancellation/success and contract reference protection. The adapter simulates the relevant status BEFORE triggers to exercise the interface; the actual Oracle name-copy and source-name cascade triggers require a live demonstration.
+
+The owner confirmed decision CRUD against Oracle. Contract local checks cover fifteen editable fields, three date round trips and optional NULL, numeric amounts, signer optional assignments, simulated copy replacement/protection, signer changes, required/unique/foreign key/check errors, original-key updates, rollback, deletion cancellation/success and a dependent plan. The adapter simulates the relevant signer BEFORE triggers for interface checks; actual Oracle signer copying and source-name propagation still require the live demonstration above.

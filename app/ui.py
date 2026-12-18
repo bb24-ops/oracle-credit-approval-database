@@ -291,7 +291,7 @@ class DatabaseApp:
             sql = config["update"]
             parameters.update(self.original_key)
             optional_updates = []
-            # Neizmenjene izvedene kolone ne navodimo u UPDATE-u.
+            # Kolone iz ovog spiska navodimo u UPDATE-u samo ako su izmenjene.
             for name, assignment in config.get("optional_updates", {}).items():
                 if parameters[name] == self.original_values[name]:
                     parameters.pop(name)

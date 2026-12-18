@@ -273,4 +273,190 @@ TABLES = {
                AND godina = :key_godina AND mesec = :key_mesec
         """,
     },
+    "ZahtevZaKredit": {
+        "title": "Zahtevi za kredit",
+        "key_fields": ("brojZahteva",),
+        "date_fields": (),
+        "columns": (
+            ("brojZahteva", "Broj zahteva", 140),
+            ("idVrsteKredita", "ID vrste kredita", 140),
+            ("trazeniIznos", "Traženi iznos", 160),
+            ("idValute", "ID valute", 100),
+            ("rokMeseci", "Rok otplate (meseci)", 170),
+            ("grejsMeseci", "Grejs period (meseci)", 170),
+            ("depozitProcenat", "Depozit (%)", 130),
+            ("ucesceProcenat", "Učešće (%)", 130),
+            ("brojRacuna", "Broj tekućeg računa", 270),
+            ("idPodatkaOPrimanju", "ID podatka o primanju", 180),
+            ("JMBG", "JMBG vlasnika računa", 170),
+            ("idInformacija", "ID opštih informacija", 180),
+        ),
+        "select": """
+            SELECT brojZahteva, idVrsteKredita, trazeniIznos, idValute, rokMeseci,
+                   grejsMeseci, depozitProcenat, ucesceProcenat, brojRacuna,
+                   idPodatkaOPrimanju, JMBG, idInformacija
+              FROM ZahtevZaKredit
+             ORDER BY brojZahteva
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM ZahtevZaKredit",
+        "insert": """
+            INSERT INTO ZahtevZaKredit
+                (brojZahteva, idVrsteKredita, trazeniIznos, idValute, rokMeseci,
+                 grejsMeseci, depozitProcenat, ucesceProcenat, brojRacuna,
+                 idPodatkaOPrimanju, JMBG, idInformacija)
+            VALUES
+                (TO_NUMBER(:brojZahteva), TO_NUMBER(:idVrsteKredita),
+                 TO_NUMBER(:trazeniIznos), TO_NUMBER(:idValute), TO_NUMBER(:rokMeseci),
+                 TO_NUMBER(:grejsMeseci), TO_NUMBER(:depozitProcenat),
+                 TO_NUMBER(:ucesceProcenat), :brojRacuna,
+                 TO_NUMBER(:idPodatkaOPrimanju), :JMBG, TO_NUMBER(:idInformacija))
+        """,
+        "update": """
+            UPDATE ZahtevZaKredit
+               SET brojZahteva = TO_NUMBER(:brojZahteva),
+                   idVrsteKredita = TO_NUMBER(:idVrsteKredita),
+                   trazeniIznos = TO_NUMBER(:trazeniIznos), idValute = TO_NUMBER(:idValute),
+                   rokMeseci = TO_NUMBER(:rokMeseci), grejsMeseci = TO_NUMBER(:grejsMeseci),
+                   depozitProcenat = TO_NUMBER(:depozitProcenat),
+                   ucesceProcenat = TO_NUMBER(:ucesceProcenat),
+                   idPodatkaOPrimanju = TO_NUMBER(:idPodatkaOPrimanju),
+                   idInformacija = TO_NUMBER(:idInformacija)
+                   {optional_updates}
+             WHERE brojZahteva = :key_brojZahteva
+        """,
+        "optional_updates": {
+            "brojRacuna": "brojRacuna = :brojRacuna",
+            "JMBG": "JMBG = :JMBG",
+        },
+        "delete": "DELETE FROM ZahtevZaKredit WHERE brojZahteva = :key_brojZahteva",
+    },
+    "Odluka": {
+        "title": "Odluke o kreditu",
+        "key_fields": ("brojOdluke",),
+        "date_fields": ("datumOdluke",),
+        "columns": (
+            ("brojOdluke", "Broj odluke", 140),
+            ("datumOdluke", "Datum odluke", 150),
+            ("odobreniIznos", "Odobreni iznos", 160),
+            ("rokMeseci", "Rok otplate (meseci)", 170),
+            ("NKS", "NKS (%)", 100),
+            ("EKS", "EKS (%)", 100),
+            ("mesecnaRata", "Mesečna rata", 150),
+            ("idNacinaOtplate", "ID načina otplate", 150),
+            ("brojZahteva", "Broj zahteva", 140),
+            ("idAnaliticara", "ID kreditnog analitičara", 185),
+            ("idPredsednika", "ID predsednika odbora", 180),
+            ("idStatusa", "ID konačnog statusa", 165),
+            ("idMesta", "ID mesta", 100),
+            ("nazivStatusa", "Naziv konačnog statusa", 310),
+        ),
+        "select": """
+            SELECT brojOdluke, TO_CHAR(datumOdluke, 'DD.MM.YYYY') AS datumOdluke,
+                   odobreniIznos, rokMeseci, NKS, EKS, mesecnaRata, idNacinaOtplate,
+                   brojZahteva, idAnaliticara, idPredsednika, idStatusa, idMesta, nazivStatusa
+              FROM Odluka
+             ORDER BY brojOdluke
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM Odluka",
+        "insert": """
+            INSERT INTO Odluka
+                (brojOdluke, datumOdluke, odobreniIznos, rokMeseci, NKS, EKS,
+                 mesecnaRata, idNacinaOtplate, brojZahteva, idAnaliticara,
+                 idPredsednika, idStatusa, idMesta, nazivStatusa)
+            VALUES
+                (TO_NUMBER(:brojOdluke), TO_DATE(:datumOdluke, 'FXDD.MM.YYYY'),
+                 TO_NUMBER(:odobreniIznos), TO_NUMBER(:rokMeseci), TO_NUMBER(:NKS),
+                 TO_NUMBER(:EKS), TO_NUMBER(:mesecnaRata), TO_NUMBER(:idNacinaOtplate),
+                 TO_NUMBER(:brojZahteva), TO_NUMBER(:idAnaliticara),
+                 TO_NUMBER(:idPredsednika), TO_NUMBER(:idStatusa), TO_NUMBER(:idMesta),
+                 :nazivStatusa)
+        """,
+        "update": """
+            UPDATE Odluka
+               SET brojOdluke = TO_NUMBER(:brojOdluke),
+                   datumOdluke = TO_DATE(:datumOdluke, 'FXDD.MM.YYYY'),
+                   odobreniIznos = TO_NUMBER(:odobreniIznos), rokMeseci = TO_NUMBER(:rokMeseci),
+                   NKS = TO_NUMBER(:NKS), EKS = TO_NUMBER(:EKS),
+                   mesecnaRata = TO_NUMBER(:mesecnaRata), idNacinaOtplate = TO_NUMBER(:idNacinaOtplate),
+                   brojZahteva = TO_NUMBER(:brojZahteva), idAnaliticara = TO_NUMBER(:idAnaliticara),
+                   idPredsednika = TO_NUMBER(:idPredsednika), idMesta = TO_NUMBER(:idMesta)
+                   {optional_updates}
+             WHERE brojOdluke = :key_brojOdluke
+        """,
+        "optional_updates": {
+            "idStatusa": "idStatusa = TO_NUMBER(:idStatusa)",
+            "nazivStatusa": "nazivStatusa = :nazivStatusa",
+        },
+        "delete": "DELETE FROM Odluka WHERE brojOdluke = :key_brojOdluke",
+    },
+    "UgovorOKreditu": {
+        "title": "Ugovori o kreditu",
+        "key_fields": ("brojUgovora",),
+        "date_fields": ("datumZakljucenja", "pocetakRokaOtplate", "datumPocetkaUslovneNKS"),
+        "columns": (
+            ("brojUgovora", "Broj ugovora", 145),
+            ("datumZakljucenja", "Datum zaključenja", 160),
+            ("iznosKredita", "Iznos kredita", 160),
+            ("idValute", "ID valute", 100),
+            ("rokMeseci", "Rok otplate (meseci)", 170),
+            ("pocetakRokaOtplate", "Početak roka otplate", 175),
+            ("NKS", "NKS (%)", 100),
+            ("datumPocetkaUslovneNKS", "Početak uslovne NKS", 180),
+            ("EKSNaDanUgovora", "EKS na dan ugovora (%)", 190),
+            ("brojOdluke", "Broj odluke", 140),
+            ("idMesta", "ID mesta", 100),
+            ("idPotpisnika", "ID potpisnika", 130),
+            ("idVrsteKredita", "ID vrste kredita", 140),
+            ("imePotpisnika", "Ime potpisnika", 170),
+            ("prezimePotpisnika", "Prezime potpisnika", 190),
+        ),
+        "select": """
+            SELECT brojUgovora, TO_CHAR(datumZakljucenja, 'DD.MM.YYYY') AS datumZakljucenja,
+                   iznosKredita, idValute, rokMeseci,
+                   TO_CHAR(pocetakRokaOtplate, 'DD.MM.YYYY') AS pocetakRokaOtplate, NKS,
+                   TO_CHAR(datumPocetkaUslovneNKS, 'DD.MM.YYYY') AS datumPocetkaUslovneNKS,
+                   EKSNaDanUgovora, brojOdluke, idMesta, idPotpisnika, idVrsteKredita,
+                   imePotpisnika, prezimePotpisnika
+              FROM UgovorOKreditu
+             ORDER BY brojUgovora
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM UgovorOKreditu",
+        "insert": """
+            INSERT INTO UgovorOKreditu
+                (brojUgovora, datumZakljucenja, iznosKredita, idValute, rokMeseci,
+                 pocetakRokaOtplate, NKS, datumPocetkaUslovneNKS, EKSNaDanUgovora,
+                 brojOdluke, idMesta, idPotpisnika, idVrsteKredita, imePotpisnika, prezimePotpisnika)
+            VALUES
+                (TO_NUMBER(:brojUgovora), TO_DATE(:datumZakljucenja, 'FXDD.MM.YYYY'),
+                 TO_NUMBER(:iznosKredita), TO_NUMBER(:idValute), TO_NUMBER(:rokMeseci),
+                 TO_DATE(:pocetakRokaOtplate, 'FXDD.MM.YYYY'), TO_NUMBER(:NKS),
+                 TO_DATE(:datumPocetkaUslovneNKS, 'FXDD.MM.YYYY'), TO_NUMBER(:EKSNaDanUgovora),
+                 TO_NUMBER(:brojOdluke), TO_NUMBER(:idMesta), TO_NUMBER(:idPotpisnika),
+                 TO_NUMBER(:idVrsteKredita), :imePotpisnika, :prezimePotpisnika)
+        """,
+        "update": """
+            UPDATE UgovorOKreditu
+               SET brojUgovora = TO_NUMBER(:brojUgovora),
+                   datumZakljucenja = TO_DATE(:datumZakljucenja, 'FXDD.MM.YYYY'),
+                   iznosKredita = TO_NUMBER(:iznosKredita), idValute = TO_NUMBER(:idValute),
+                   rokMeseci = TO_NUMBER(:rokMeseci),
+                   pocetakRokaOtplate = TO_DATE(:pocetakRokaOtplate, 'FXDD.MM.YYYY'),
+                   NKS = TO_NUMBER(:NKS),
+                   datumPocetkaUslovneNKS = TO_DATE(:datumPocetkaUslovneNKS, 'FXDD.MM.YYYY'),
+                   EKSNaDanUgovora = TO_NUMBER(:EKSNaDanUgovora),
+                   brojOdluke = TO_NUMBER(:brojOdluke), idMesta = TO_NUMBER(:idMesta),
+                   idVrsteKredita = TO_NUMBER(:idVrsteKredita)
+                   {optional_updates}
+             WHERE brojUgovora = :key_brojUgovora
+        """,
+        "optional_updates": {
+            "idPotpisnika": "idPotpisnika = TO_NUMBER(:idPotpisnika)",
+            "imePotpisnika": "imePotpisnika = :imePotpisnika",
+            "prezimePotpisnika": "prezimePotpisnika = :prezimePotpisnika",
+        },
+        "delete": "DELETE FROM UgovorOKreditu WHERE brojUgovora = :key_brojUgovora",
+    },
 }
