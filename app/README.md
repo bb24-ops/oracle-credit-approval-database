@@ -75,6 +75,8 @@ Choose **Tabele** in the menu bar:
 | `RokOtplate` | Repayment term ID, minimum months and maximum months. |
 | `IznosKredita` | Amount range ID, minimum amount and maximum amount. |
 | `OpsteInformacije` | Profile ID, user category, rates, loan type/currency/term/amount-range IDs and both copied term bounds. |
+| `StavkaPlana_H_Pre` | The same fourteen schedule columns in the ordinary table used before horizontal partitioning. |
+| `StavkaPlana_H_Part` | The same fourteen schedule columns in the table range-partitioned by due date. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -288,6 +290,20 @@ On insert, leave the copied month bounds empty; the existing `tbi_info_rok` trig
 
 Changing source bounds through **Tabele > RokOtplate**, with `tau_rok_info` enabled, refreshes the copies; reload this view to see them. The application never sets package flags or propagates copies itself. Updates target the original profile ID. Requests reference `idInformacija`, so their existing foreign key protects a used profile from deletion or ID modification. Successful operations commit; errors roll back and display the original database message while preserving rejected form input. No new triggers or schema changes are introduced.
 
+## Horizontal partitioning: comparison table
+
+Choose **Tabele > StavkaPlana_H_Pre**. This menu edits the existing ordinary comparison table created by script 63. It contains the same fourteen columns as `StavkaPlana`; updates and deletes use both original key values, `idPlana` and `period`. Both key fields remain editable. Enter an existing plan ID, an unused period for that plan, a due date in `DD.MM.YYYY` format and the numeric values. Enter zero for unused required amounts; `opis` can be empty. Period zero and negative cash flows are permitted by the existing schema.
+
+All SELECT/INSERT/UPDATE/DELETE statements for this entry target `StavkaPlana_H_Pre`. It is an independent comparison table: these operations do not synchronize `StavkaPlana` or `StavkaPlana_H_Part`. Oracle enforces its composite primary key, plan foreign key, required fields, numeric/date conversions and nonnegative period. The interface uses the existing 200-row pagination, transaction handling and original database error display. This update creates no database objects and adds no application-side validation or financial calculations.
+
+## Horizontal partitioning: partitioned table
+
+Choose **Tabele > StavkaPlana_H_Part**. The existing table from script 64 has the same fourteen fields and composite key `(idPlana, period)`. All its fields remain editable. Use an existing plan ID, an unused period and a due date in `DD.MM.YYYY` format. All its statements target `StavkaPlana_H_Part`, independently of the ordinary comparison table and original schedule table. Existing primary/foreign keys, required fields and period checks remain enforced by Oracle.
+
+Oracle chooses the range partition from `datumDospeca`; the application sends normal SQL against the whole table. Script 64 defines ranges before 2027, each year 2027 through 2031, and the remaining dates under `MAXVALUE`. Changing a due date within a partition uses the same update form. Moving a row across a partition boundary requires enabled `ROW MOVEMENT`; script 64 does not enable it. The interface submits the edit and displays the original database error if Oracle rejects it. It does not alter table settings, perform a delete/insert workaround or synchronize the other schedule tables. See the [Oracle UPDATE reference](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/UPDATE.html).
+
+The existing 200-row pagination, date/numeric conversions and commit/rollback handling apply to this table. This update creates no database objects or validation rules.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -348,7 +364,15 @@ Updates identify the record using every part of its original primary key. Forms 
 
 31. Add an unused general-information profile with existing lookup IDs and blank month copies; verify that Oracle fills both. Edit its category/rates normally, try direct copied-bound edits, and change its term ID to check both refreshed copies. Rename source bounds through `RokOtplate` and reload the profile. Test duplicate/required/numeric/category-length/missing-lookup errors, then delete the unused profile. Confirm that a request prevents deletion or ID modification of its referenced profile.
 
+32. Open `StavkaPlana_H_Pre`, add a row under an existing plan using an unused period, then edit and delete it. Check both-key targeting, date and decimal input, period zero, NULL description, duplicate keys, missing plans and rejected numeric/date/required/period values. Compare the original `StavkaPlana` before/after to verify that this menu edits only the separate comparison table.
+
+33. Open the partitioned table, add rows under an existing plan using unused periods and dates in different partition ranges, then edit and delete them. Verify the same composite-key, required/numeric/date/foreign-key checks as for the comparison table. Test an in-partition date update and a date change across a partition boundary, observing the current Oracle `ROW MOVEMENT` setting. Confirm that the original and ordinary comparison tables are unaffected.
+
 ## Verification
+
+The owner confirmed ordinary comparison-table CRUD against Oracle. The partitioned-table interface reuses the schedule-item GUI checks for all fourteen fields, composite-key changes, rollback and pagination, with independence checks for both other schedule tables. A local fixture can model rejection of an across-partition date update; native Oracle routing, partition movement and error codes must be confirmed against the live database.
+
+The owner confirmed general-information CRUD against Oracle. The horizontal comparison table reuses the schedule-item GUI checks, including fourteen fields, composite-key updates/deletes, date/decimal values, database errors, rollback and 200-row paging. Local verification also checks independence from the original schedule table. Native Oracle constraints still need confirmation through the live menu.
 
 The owner confirmed amount-range CRUD against Oracle. General-information verification passes 101 local checks, including the existing 93 checks and eight added interface scenarios. These cover blank-copy insertion, unchanged-term/copy omission, direct-copy guard errors, term changes, source-bound propagation, atomic rollback, all four lookup references and request-protected deletion. A local adapter simulates BEFORE triggers and a fixture trigger models source propagation; actual Oracle trigger/package execution must still be confirmed through the live menus above.
 
