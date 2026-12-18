@@ -683,4 +683,84 @@ TABLES = {
         """,
         "delete": "DELETE FROM KonacniStatus WHERE idStatusa = :key_idStatusa",
     },
+    "NacinOtplate": {
+        "title": "Načini otplate",
+        "key_fields": ("idNacinaOtplate",),
+        "date_fields": (),
+        "columns": (
+            ("idNacinaOtplate", "ID načina otplate", 170),
+            ("nazivNacinaOtplate", "Naziv načina otplate", 430),
+        ),
+        "select": """
+            SELECT idNacinaOtplate, nazivNacinaOtplate
+              FROM NacinOtplate
+             ORDER BY idNacinaOtplate
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM NacinOtplate",
+        "insert": """
+            INSERT INTO NacinOtplate (idNacinaOtplate, nazivNacinaOtplate)
+            VALUES (TO_NUMBER(:idNacinaOtplate), :nazivNacinaOtplate)
+        """,
+        "update": """
+            UPDATE NacinOtplate
+               SET idNacinaOtplate = TO_NUMBER(:idNacinaOtplate), nazivNacinaOtplate = :nazivNacinaOtplate
+             WHERE idNacinaOtplate = :key_idNacinaOtplate
+        """,
+        "delete": "DELETE FROM NacinOtplate WHERE idNacinaOtplate = :key_idNacinaOtplate",
+    },
+    "KreditniAnaliticar": {
+        "title": "Kreditni analitičari",
+        "key_fields": ("idAnaliticara",),
+        "date_fields": (),
+        "columns": (
+            ("idAnaliticara", "ID analitičara", 150),
+            ("ime", "Ime", 220),
+            ("prezime", "Prezime", 260),
+        ),
+        "select": """
+            SELECT idAnaliticara, ime, prezime
+              FROM KreditniAnaliticar
+             ORDER BY idAnaliticara
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM KreditniAnaliticar",
+        "insert": """
+            INSERT INTO KreditniAnaliticar (idAnaliticara, ime, prezime)
+            VALUES (TO_NUMBER(:idAnaliticara), :ime, :prezime)
+        """,
+        "update": """
+            UPDATE KreditniAnaliticar
+               SET idAnaliticara = TO_NUMBER(:idAnaliticara), ime = :ime, prezime = :prezime
+             WHERE idAnaliticara = :key_idAnaliticara
+        """,
+        "delete": "DELETE FROM KreditniAnaliticar WHERE idAnaliticara = :key_idAnaliticara",
+    },
+    "PredsednikKreditnogOdbora": {
+        "title": "Predsednici kreditnog odbora",
+        "key_fields": ("idPredsednika",),
+        "date_fields": (),
+        "columns": (
+            ("idPredsednika", "ID predsednika", 160),
+            ("ime", "Ime", 220),
+            ("prezime", "Prezime", 260),
+        ),
+        "select": """
+            SELECT idPredsednika, ime, prezime
+              FROM PredsednikKreditnogOdbora
+             ORDER BY idPredsednika
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM PredsednikKreditnogOdbora",
+        "insert": """
+            INSERT INTO PredsednikKreditnogOdbora (idPredsednika, ime, prezime)
+            VALUES (TO_NUMBER(:idPredsednika), :ime, :prezime)
+        """,
+        "update": """
+            UPDATE PredsednikKreditnogOdbora
+               SET idPredsednika = TO_NUMBER(:idPredsednika), ime = :ime, prezime = :prezime
+             WHERE idPredsednika = :key_idPredsednika
+        """,
+        "delete": "DELETE FROM PredsednikKreditnogOdbora WHERE idPredsednika = :key_idPredsednika",
+    },
 }

@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers and final decision statuses. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts and credit committee chairs. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -64,6 +64,9 @@ Choose **Tabele** in the menu bar:
 | `VrstaDuga` | Debt type ID and source debt type name. |
 | `OvlasceniPotpisnik` | Authorized signer ID, first name and surname. |
 | `KonacniStatus` | Final decision status ID and source status name. |
+| `NacinOtplate` | Repayment method ID and unique method name. |
+| `KreditniAnaliticar` | Credit analyst ID, first name and surname. |
+| `PredsednikKreditnogOdbora` | Credit committee chair ID, first name and surname. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -207,6 +210,26 @@ Renaming a status invokes the existing `tau_status_naziv` trigger, which refresh
 
 A status referenced by decisions may reject a primary key change or deletion through its existing foreign key. The original Oracle error is displayed and the form stays available after a rejected save. For a basic CRUD test use an unused status ID; for the denormalization demonstration rename a referenced status and compare its decision copies before/after.
 
+## Repayment methods
+
+Choose **Tabele > NacinOtplate**. The form contains two editable fields: `idNacinaOtplate` and `nazivNacinaOtplate`. Enter an unused numeric ID and a name. The existing Oracle primary key, NOT NULL, 100-character column size and UNIQUE name constraint decide whether the input is accepted. The form forwards invalid/duplicate values to Oracle and displays its original error; it introduces no client-side business checks.
+
+Updates locate a method using its original ID. Decisions reference it through `Odluka.idNacinaOtplate`. A name change is stored in the lookup while those decision ID links remain the same. Selecting a different method for a particular decision is done through the `Odluka` form. The application sends no child updates and adds no triggers or schema changes.
+
+A referenced method may reject a primary key change or deletion through the existing foreign key. A failed operation rolls back, preserving input for correction. For a first CRUD test, add an unused method ID/name, edit it and delete it while it has no references. To demonstrate the constraints, try a duplicate ID/name and deletion of a method that decisions already use.
+
+## Credit analysts
+
+Choose **Tabele > KreditniAnaliticar**. The form contains three editable fields: `idAnaliticara`, `ime` and `prezime`. Enter an unused numeric ID, a first name and a surname. Oracle enforces the primary key, required names and the existing 60/80-character name column limits. The application forwards the entered values using SQL bind parameters and displays original database errors.
+
+An update locates the analyst by the original ID. Decisions reference analysts through `Odluka.idAnaliticara`; changing an analyst's name preserves those ID links. Selecting a different analyst for a decision is done through the `Odluka` form. No copied names, new triggers or schema changes are needed. Existing foreign keys prevent deletion or ID modification of a referenced analyst. A failed operation rolls back and a rejected save keeps the form and entered values available.
+
+## Credit committee chairs
+
+Choose **Tabele > PredsednikKreditnogOdbora**. The form contains three editable fields: `idPredsednika`, `ime` and `prezime`. Enter an unused numeric ID and both names. Oracle enforces the primary key, required names and their existing 60/80-character column limits. Updates locate the record by its original ID; changing a name preserves decision references through `Odluka.idPredsednika`. To select another chair for a decision, use its `Odluka` form.
+
+The existing foreign key prevents deleting or changing the ID of a chair already referenced by a decision. Database errors are displayed after rollback, and a rejected save leaves the entered values available for correction. This extension adds no dependencies, triggers, schema changes or application-side business validation.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -245,8 +268,17 @@ Updates identify the record using every part of its original primary key. Forms 
 18. Add, edit and delete an unused debt type. Try a duplicate/empty/nonnumeric ID, an empty name and a name exceeding 100 characters. Rename a referenced type through its menu and reload debt items to see all matching copies; confirm that other types' copies stay unchanged. Attempt deletion or key modification of a referenced type to demonstrate the existing foreign key.
 19. Add, edit and delete an unused authorized signer. Test a duplicate/empty/nonnumeric ID, missing first/surname and overly long names. Edit a referenced signer's first name, surname or both, then reload contracts to check all matching copies. Verify that a reference from a contract or a repayment plan prevents deleting that signer or changing its ID.
 20. Add, edit and delete an unused final status. Test a duplicate/empty/nonnumeric ID, an empty name and a name exceeding 150 characters. Rename a referenced status through its menu, then reload decisions and compare all matching copies while other statuses' decisions remain unchanged. Confirm that decision references prevent deletion or ID changes of their status.
+21. Add, edit and delete an unused repayment method. Try a duplicate ID, a duplicate existing name, missing values, a nonnumeric ID and a name exceeding 100 characters. Rename a referenced method and verify that decisions retain its ID. Confirm that the existing foreign key prevents deleting or changing the ID of a method already used by a decision.
+
+22. Add, edit and delete an unused credit analyst. Try a duplicate ID, missing ID/name, a nonnumeric ID and names exceeding their column lengths. Rename a referenced analyst and confirm that the decisions retain their analyst ID. Attempt to delete or change the ID of that referenced analyst and check the original database error.
+
+23. Add, edit and delete an unused credit committee chair. Try a duplicate ID, missing names, a nonnumeric ID and names exceeding their column lengths. Edit a referenced chair's name and confirm that decisions keep the same chair ID; attempt to delete or change the ID of that chair to demonstrate foreign key protection.
 
 ## Verification
+
+The owner confirmed credit-analyst CRUD against Oracle. The committee-chair extension reuses the existing CRUD forms and SQL execution path. Local verification uses the existing person-record GUI checks for chair insert/update/delete, quoted and Unicode names, invalid input, rollback and decision-reference protection. These checks use a local adapter; live Oracle operations still need confirmation through the application.
+
+The owner confirmed repayment-method CRUD against Oracle. Credit-analyst local checks cover the three-field menu/form, Unicode and quoted names, updates by original ID, cancellation, literal `NULL`, duplicate/required/numeric/length errors, name changes preserving decision references, rollback after commit failure and referenced-ID/delete protection. The current suite passes 93 local checks. These use a local adapter, not the live Oracle instance; verify the real Oracle constraints through the application.
 
 The project owner confirmed the initial connection and employer viewer against Oracle Database `23.26.3.0.0`, using `BP3_NOVI` in `FREEPDB1`.
 
@@ -277,3 +309,5 @@ The owner confirmed debt-item CRUD against Oracle. Debt-type local checks cover 
 The owner confirmed debt-type CRUD against Oracle. Signer local checks cover three editable fields, numeric/original-ID updates, Unicode and quoted names, literal `NULL`, cancellation, duplicate/required/numeric/length errors, contract/plan reference protection and unused-signer deletion. A fixture trigger models name propagation to multiple contracts and checks that commit failure rolls back source and copies. The interface sends one source UPDATE; demonstrate the actual Oracle trigger/package behavior through the live signer/contract menus.
 
 The owner confirmed signer CRUD against Oracle. Final-status local checks cover two editable fields, numeric/original-ID updates, quoted names, literal `NULL`, cancellation, duplicate/required/numeric/length errors, referenced-status protection and unused-status deletion. A fixture trigger models source-name propagation to multiple decisions and checks rollback of source and copies if commit fails. The interface sends one source UPDATE; verify the actual Oracle trigger/package behavior through the live status/decision menus.
+
+The owner confirmed final-status CRUD against Oracle. Repayment-method local checks cover two editable fields, numeric/original-ID updates, quoted names, literal `NULL`, cancellation, duplicate ID/name, required/numeric/length errors, preservation of decision ID references after a rename, rollback, referenced-method protection and unused-method deletion. These are interface checks with the local adapter; confirm the actual Oracle constraints through the live menus above.
