@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions and loan contracts. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows and debt items. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -58,6 +58,9 @@ Choose **Tabele** in the menu bar:
 | `ZahtevZaKredit` | Request number, loan type/currency IDs, requested amount, term, grace period, deposit/down-payment percentages, account, income ID, copied JMBG and information profile ID. |
 | `Odluka` | Decision number/date, approved amount, term, interest rates, monthly installment, repayment method, request/staff/status/place IDs and copied status name. |
 | `UgovorOKreditu` | Contract number, conclusion/repayment/conditional-rate dates, amount, currency, term, rates, decision/place/signer/type IDs and copied signer names. |
+| `PlanOtplate` | Plan ID/date, principal amount, number of installments, annuity, rates, validity duration and contract/signer/currency IDs. |
+| `StavkaPlana` | Plan ID/period, due date, disbursements, installment/principal/interest, other payments, remaining principal, deposit flow, description and net/discounted cash flow. |
+| `StavkaStanjaDuga` | Plan ID, debt item ordinal, amount, debt type ID and copied debt type name. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -151,6 +154,32 @@ All contract fields remain editable. Unchanged `idPotpisnika`, `imePotpisnika` a
 
 The existing UNIQUE constraint allows at most one contract per decision. A contract referenced by `PlanOtplate` may reject a primary key change or deletion. These errors are displayed as returned by Oracle and the transaction rolls back. Renaming the source signer and verifying its cascade can be done in SQL Developer until `OvlasceniPotpisnik` receives its own application menu.
 
+## Repayment plans
+
+Choose **Tabele > PlanOtplate**. The display and form include all eleven columns of the final table. All fields are required by the existing schema and remain editable. Enter the plan date as `DD.MM.YYYY`, an unused plan ID and existing contract, signer and currency IDs. Oracle converts the values and validates the primary/foreign keys, positive principal/installment count/validity duration and nonnegative NKS/EKS. An invalid or empty required value reaches Oracle and its original error is displayed.
+
+For an initial plan, use the contract's principal, term, rates and currency, plus the corresponding installment amount from the existing decision/plan. The form stores the supplied values; it does not calculate the annuity or generate schedule rows. Multiple plans may reference the same contract, each with its own ID. Their installments and debt items belong in `StavkaPlana` and `StavkaStanjaDuga`. When changing financial terms, maintain matching detail rows separately. The existing analytical source selects the latest plan by date and then ID, so a newly added latest header contributes after its installment rows are populated.
+
+Updates locate the plan by its original ID. A primary key change or deletion can be rejected when schedule/debt rows reference the plan. The horizontal-partitioning demonstration tables may also retain foreign keys to it. The application displays the database error, rolls back and leaves related rows intact; it sends no manual child deletes or schema changes. An unreferenced test plan can be edited and deleted normally.
+
+## Repayment plan items
+
+Choose **Tabele > StavkaPlana**. All fourteen columns of the original table are displayed and editable. A row is identified by `(idPlana, period)`. Updates and deletes use both original key values, and the delete confirmation shows both. Other rows with the same plan ID or the same period must remain unaffected. The normal table paging keeps the display to 200 rows per page, sorted by plan ID and period.
+
+Enter an existing plan ID and a period unused within that plan. Use `DD.MM.YYYY` for the due date. All numeric fields and the due date are required by the database; only `opis` may be left empty. Enter `0` for amounts that do not apply. The form explicitly submits all columns, so an empty amount becomes NULL rather than invoking the column's default of zero. Oracle performs numeric/date conversion and checks the plan reference, composite key, required values and nonnegative period. Negative cash flows remain allowed, as needed for the initial disbursement.
+
+Period `0` represents the loan disbursement in the project's data. For an initial plan without that row, its disbursement and remaining principal match the loan amount, both cash-flow amounts are its negative, and the other payment amounts are zero. Periods `1` onward represent installments. Enter their principal, interest, balance and cash-flow values from the prepared repayment schedule. The application stores these supplied values and does not recalculate other installments, parent headers or discounted flows. Keep the related financial values consistent when editing a row.
+
+Operations target the original `StavkaPlana`. The independent horizontal-partitioning demonstration copies are separate objects and are not synchronized by this form. Existing views and analytic objects that read the original table see its saved changes. A rejected save rolls back and preserves the form's input; a confirmed delete removes only the selected composite-key row.
+
+## Debt items
+
+Choose **Tabele > StavkaStanjaDuga**. All five columns are displayed and editable. Enter an existing plan ID, an unused positive `rbStavkeDuga` within that plan, a nonnegative debt amount and an existing `idVrsteDuga`. In the original lookup data, `1` is principal, `2` regular interest, `3` default interest and `4` a fee. Leave `nazivVrsteDuga` empty on insert: the existing trigger retrieves it from `VrstaDuga`. Amounts are entered from the prepared debt state; the application does not calculate them from installments.
+
+The primary key is `(idPlana, rbStavkeDuga)`. Updates and deletes use both original values and deletion confirmation shows both. Ordinary changes omit unchanged `idVrsteDuga` and `nazivVrsteDuga` from UPDATE. A direct copied-name change therefore reaches the existing protection trigger, while changing the type ID lets its trigger refresh the name, including when both are edited. Source-name propagation remains in the existing `VrstaDuga` trigger and can be demonstrated in SQL Developer until the lookup has its own menu.
+
+Oracle validates the plan/type references, duplicate composite key, required values, positive ordinal and nonnegative amount. Zero debt is allowed, while ordinal zero is rejected. A failed operation rolls back and keeps the form's input; a successful delete removes only the selected debt item. The application changes no Oracle triggers or package flags and performs no manual cascade statements.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -183,6 +212,9 @@ Updates identify the record using every part of its original primary key. Forms 
 12. Add a request with an unused income record and a matching account, leaving JMBG empty. Verify that Oracle copies the owner. Edit an ordinary amount, then try a direct JMBG change to demonstrate its protection. Change the account together with matching income and verify the refreshed owner. Test a duplicate request number, already-used income, a mismatched income owner and missing lookup IDs. Delete an unreferenced test request and confirm that a request with a decision remains protected.
 13. Add a decision with existing reference IDs and an empty copied status name. Verify the retrieved name. Edit its date/amount normally, attempt a direct copied-name change, then change the status ID and verify the new name. Also try a duplicate decision number, an invalid/empty date and missing reference IDs. Delete an unreferenced test decision and confirm that a contract protects its referenced decision from deletion or key changes.
 14. Add a contract for an unused decision with both copied signer names empty. Verify the retrieved names and the three date fields, including an empty optional conditional-rate date. Edit an ordinary field, try direct first/surname edits, then choose another signer and verify both new copies. Test a decision already used by another contract, a nonexistent reference, zero amount/term and a repayment start before conclusion. Delete an unreferenced test contract and confirm that a repayment plan protects its referenced contract.
+15. Add a repayment plan for an existing contract, edit its date/annuity/signer, and delete it while it has no dependents. Add two distinct plan IDs for one contract to verify that multiple plans are allowed. Attempt a duplicate ID, missing contract/signer/currency, an invalid date, zero principal/term/duration and negative rates. Confirm that schedule rows or debt items prevent deleting their parent plan or changing its ID.
+16. Add a schedule item to an existing plan using an unused period, a valid date and numeric values, entering zero for unused amounts. Edit it and then delete it, keeping rows sharing either part of its key available for comparison. Test a duplicate pair, nonexistent plan, negative period, invalid date/number and an empty required amount. Verify that period zero and negative cash flows are accepted, optional description can be NULL, and paging remains limited to 200 displayed rows.
+17. Add a debt item for an existing plan and debt type, leaving the name empty. Verify its copied name, edit the amount, attempt a direct name change and then choose another type to verify the refreshed name. Test a duplicate pair, missing plan/type, ordinal zero and negative/empty debt. Verify that zero debt is accepted and that deleting a selected pair preserves other items sharing either part of its key.
 
 ## Verification
 
@@ -203,3 +235,9 @@ Loan-request checks cover twelve editable fields, numeric and NULL handling, opt
 The owner confirmed request CRUD against Oracle. Decision local checks cover fourteen editable fields, date/decimal/NULL round trips, optional status assignments, copy replacement/protection in the fixture, status changes, required/unique/foreign key errors, primary key changes, rollback, delete cancellation/success and contract reference protection. The adapter simulates the relevant status BEFORE triggers to exercise the interface; the actual Oracle name-copy and source-name cascade triggers require a live demonstration.
 
 The owner confirmed decision CRUD against Oracle. Contract local checks cover fifteen editable fields, three date round trips and optional NULL, numeric amounts, signer optional assignments, simulated copy replacement/protection, signer changes, required/unique/foreign key/check errors, original-key updates, rollback, deletion cancellation/success and a dependent plan. The adapter simulates the relevant signer BEFORE triggers for interface checks; actual Oracle signer copying and source-name propagation still require the live demonstration above.
+
+Repayment-plan local checks cover eleven editable fields, date/decimal round trips, multiple plans per contract, original-key updates, preservation of another plan, duplicate/required/numeric/date/check/foreign key errors, commit failure, delete cancellation/success and separate schedule/debt dependency failures. The local adapter validates interface behavior; verify the actual Oracle constraints and effects on the existing analytical views against the live database.
+
+The owner confirmed repayment-plan CRUD against Oracle. Schedule-item local checks cover fourteen editable fields, both-key targeting and changes, date/decimal/quoted-text values, NULL versus literal `NULL`, period zero, negative flows, primary/foreign key and required/format/range/length errors, rollback, delete cancellation/success, preservation of peer rows and 200-row paging over 252 items. These are interface checks with the local adapter; confirm the Oracle constraints and effects on analytic queries against the live database. No schedule calculation triggers or procedures are added by this extension.
+
+The owner confirmed schedule-item CRUD against Oracle. Debt-item local checks cover an initially empty table, five editable fields, composite-key updates/deletes, numeric values, optional type/name assignments, simulated copy population/protection, type changes, zero amount, required/duplicate/foreign key/range errors, rollback, delete cancellation/success and preservation of peer rows. The adapter simulates the relevant BEFORE triggers to test interface behavior; demonstrate actual Oracle copy and source-name cascade behavior against the live database.

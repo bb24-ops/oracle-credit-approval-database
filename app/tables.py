@@ -459,4 +459,149 @@ TABLES = {
         },
         "delete": "DELETE FROM UgovorOKreditu WHERE brojUgovora = :key_brojUgovora",
     },
+    "PlanOtplate": {
+        "title": "Planovi otplate",
+        "key_fields": ("idPlana",),
+        "date_fields": ("datumIzradePlana",),
+        "columns": (
+            ("idPlana", "ID plana", 130),
+            ("datumIzradePlana", "Datum izrade plana", 170),
+            ("iznosKreditaUPlanu", "Iznos kredita u planu", 175),
+            ("brojRataCelogKredita", "Broj rata celog kredita", 180),
+            ("anuitet", "Anuitet", 150),
+            ("NKS", "NKS (%)", 100),
+            ("EKS", "EKS (%)", 100),
+            ("trajanjeVazenjaMeseci", "Trajanje važenja (meseci)", 195),
+            ("brojUgovora", "Broj ugovora", 145),
+            ("idPotpisnika", "ID potpisnika", 130),
+            ("idValute", "ID valute", 100),
+        ),
+        "select": """
+            SELECT idPlana, TO_CHAR(datumIzradePlana, 'DD.MM.YYYY') AS datumIzradePlana,
+                   iznosKreditaUPlanu, brojRataCelogKredita, anuitet, NKS, EKS,
+                   trajanjeVazenjaMeseci, brojUgovora, idPotpisnika, idValute
+              FROM PlanOtplate
+             ORDER BY idPlana
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM PlanOtplate",
+        "insert": """
+            INSERT INTO PlanOtplate
+                (idPlana, datumIzradePlana, iznosKreditaUPlanu, brojRataCelogKredita,
+                 anuitet, NKS, EKS, trajanjeVazenjaMeseci, brojUgovora, idPotpisnika, idValute)
+            VALUES
+                (TO_NUMBER(:idPlana), TO_DATE(:datumIzradePlana, 'FXDD.MM.YYYY'),
+                 TO_NUMBER(:iznosKreditaUPlanu), TO_NUMBER(:brojRataCelogKredita),
+                 TO_NUMBER(:anuitet), TO_NUMBER(:NKS), TO_NUMBER(:EKS),
+                 TO_NUMBER(:trajanjeVazenjaMeseci), TO_NUMBER(:brojUgovora),
+                 TO_NUMBER(:idPotpisnika), TO_NUMBER(:idValute))
+        """,
+        "update": """
+            UPDATE PlanOtplate
+               SET idPlana = TO_NUMBER(:idPlana),
+                   datumIzradePlana = TO_DATE(:datumIzradePlana, 'FXDD.MM.YYYY'),
+                   iznosKreditaUPlanu = TO_NUMBER(:iznosKreditaUPlanu),
+                   brojRataCelogKredita = TO_NUMBER(:brojRataCelogKredita),
+                   anuitet = TO_NUMBER(:anuitet), NKS = TO_NUMBER(:NKS), EKS = TO_NUMBER(:EKS),
+                   trajanjeVazenjaMeseci = TO_NUMBER(:trajanjeVazenjaMeseci),
+                   brojUgovora = TO_NUMBER(:brojUgovora), idPotpisnika = TO_NUMBER(:idPotpisnika),
+                   idValute = TO_NUMBER(:idValute)
+             WHERE idPlana = :key_idPlana
+        """,
+        "delete": "DELETE FROM PlanOtplate WHERE idPlana = :key_idPlana",
+    },
+    "StavkaPlana": {
+        "title": "Stavke plana otplate",
+        "key_fields": ("idPlana", "period"),
+        "date_fields": ("datumDospeca",),
+        "columns": (
+            ("idPlana", "ID plana", 130),
+            ("period", "Period", 100),
+            ("datumDospeca", "Datum dospeća", 150),
+            ("planiranaIsplataKredita", "Planirana isplata kredita", 190),
+            ("drugeIsplate", "Druge isplate", 145),
+            ("anuitet", "Anuitet", 145),
+            ("deoGlavnice", "Deo glavnice", 145),
+            ("deoKamate", "Deo kamate", 145),
+            ("drugeUplate", "Druge uplate", 145),
+            ("stanjeKredita", "Stanje kredita", 160),
+            ("tokDepozita", "Tok depozita", 145),
+            ("opis", "Opis", 290),
+            ("netoNovcaniTok", "Neto novčani tok", 170),
+            ("diskontovaniNetoTok", "Diskontovani neto tok", 180),
+        ),
+        "select": """
+            SELECT idPlana, period, TO_CHAR(datumDospeca, 'DD.MM.YYYY') AS datumDospeca,
+                   planiranaIsplataKredita, drugeIsplate, anuitet, deoGlavnice, deoKamate,
+                   drugeUplate, stanjeKredita, tokDepozita, opis, netoNovcaniTok, diskontovaniNetoTok
+              FROM StavkaPlana
+             ORDER BY idPlana, period
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM StavkaPlana",
+        "insert": """
+            INSERT INTO StavkaPlana
+                (idPlana, period, datumDospeca, planiranaIsplataKredita, drugeIsplate,
+                 anuitet, deoGlavnice, deoKamate, drugeUplate, stanjeKredita, tokDepozita,
+                 opis, netoNovcaniTok, diskontovaniNetoTok)
+            VALUES
+                (TO_NUMBER(:idPlana), TO_NUMBER(:period), TO_DATE(:datumDospeca, 'FXDD.MM.YYYY'),
+                 TO_NUMBER(:planiranaIsplataKredita), TO_NUMBER(:drugeIsplate), TO_NUMBER(:anuitet),
+                 TO_NUMBER(:deoGlavnice), TO_NUMBER(:deoKamate), TO_NUMBER(:drugeUplate),
+                 TO_NUMBER(:stanjeKredita), TO_NUMBER(:tokDepozita), :opis,
+                 TO_NUMBER(:netoNovcaniTok), TO_NUMBER(:diskontovaniNetoTok))
+        """,
+        "update": """
+            UPDATE StavkaPlana
+               SET idPlana = TO_NUMBER(:idPlana), period = TO_NUMBER(:period),
+                   datumDospeca = TO_DATE(:datumDospeca, 'FXDD.MM.YYYY'),
+                   planiranaIsplataKredita = TO_NUMBER(:planiranaIsplataKredita),
+                   drugeIsplate = TO_NUMBER(:drugeIsplate), anuitet = TO_NUMBER(:anuitet),
+                   deoGlavnice = TO_NUMBER(:deoGlavnice), deoKamate = TO_NUMBER(:deoKamate),
+                   drugeUplate = TO_NUMBER(:drugeUplate), stanjeKredita = TO_NUMBER(:stanjeKredita),
+                   tokDepozita = TO_NUMBER(:tokDepozita), opis = :opis,
+                   netoNovcaniTok = TO_NUMBER(:netoNovcaniTok),
+                   diskontovaniNetoTok = TO_NUMBER(:diskontovaniNetoTok)
+             WHERE idPlana = :key_idPlana AND period = :key_period
+        """,
+        "delete": "DELETE FROM StavkaPlana WHERE idPlana = :key_idPlana AND period = :key_period",
+    },
+    "StavkaStanjaDuga": {
+        "title": "Stavke stanja duga",
+        "key_fields": ("idPlana", "rbStavkeDuga"),
+        "date_fields": (),
+        "columns": (
+            ("idPlana", "ID plana", 140),
+            ("rbStavkeDuga", "Redni broj stavke duga", 180),
+            ("iznosDuga", "Iznos duga", 170),
+            ("idVrsteDuga", "ID vrste duga", 145),
+            ("nazivVrsteDuga", "Naziv vrste duga", 290),
+        ),
+        "select": """
+            SELECT idPlana, rbStavkeDuga, iznosDuga, idVrsteDuga, nazivVrsteDuga
+              FROM StavkaStanjaDuga
+             ORDER BY idPlana, rbStavkeDuga
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM StavkaStanjaDuga",
+        "insert": """
+            INSERT INTO StavkaStanjaDuga
+                (idPlana, rbStavkeDuga, iznosDuga, idVrsteDuga, nazivVrsteDuga)
+            VALUES
+                (TO_NUMBER(:idPlana), TO_NUMBER(:rbStavkeDuga), TO_NUMBER(:iznosDuga),
+                 TO_NUMBER(:idVrsteDuga), :nazivVrsteDuga)
+        """,
+        "update": """
+            UPDATE StavkaStanjaDuga
+               SET idPlana = TO_NUMBER(:idPlana), rbStavkeDuga = TO_NUMBER(:rbStavkeDuga),
+                   iznosDuga = TO_NUMBER(:iznosDuga)
+                   {optional_updates}
+             WHERE idPlana = :key_idPlana AND rbStavkeDuga = :key_rbStavkeDuga
+        """,
+        "optional_updates": {
+            "idVrsteDuga": "idVrsteDuga = TO_NUMBER(:idVrsteDuga)",
+            "nazivVrsteDuga": "nazivVrsteDuga = :nazivVrsteDuga",
+        },
+        "delete": "DELETE FROM StavkaStanjaDuga WHERE idPlana = :key_idPlana AND rbStavkeDuga = :key_rbStavkeDuga",
+    },
 }
