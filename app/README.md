@@ -80,6 +80,7 @@ Choose **Tabele** in the menu bar:
 | `Klijent_V_Pre` | The complete nine-column client comparison table before vertical partitioning. |
 | `Klijent_V_Osnovni` | JMBG, first name and surname in the basic vertical fragment. |
 | `Klijent_V_Detalji` | JMBG, parent's name, birth date, sex, street, number and place ID in the detail fragment. |
+| `Klijent_V_Pun` | All nine client attributes joined through the existing view; DML uses its INSTEAD OF triggers. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. The `Klijent` menu targets the original table. The vertical-partitioning demonstration uses separate data; its basic and detail rows are joined by `Klijent_V_Pun` and are independent of the original clients.
 
@@ -329,6 +330,14 @@ Updates locate the detail row using its original JMBG. Direct key changes are su
 
 Every statement for this menu targets `Klijent_V_Detalji`. Its ordinary attribute edits are visible in the joined view when a matching basic row exists. The original and comparison client tables remain independent. The existing paging, commit/rollback and original error messages apply, and rejected saves keep their input. No new schema objects, triggers or automatic writes to other client tables are added.
 
+## Vertical partitioning: full client view
+
+Choose **Tabele > Klijent_V_Pun**. The form shows all nine client attributes in one place, with the same text/date/place conversions as the client form. SELECT, INSERT, UPDATE and DELETE statements target the view directly. The existing view and triggers from script 68 must already be present; the application does not create or replace them.
+
+For a new client, enter a JMBG unused in the vertical fragments, both names, a birth date in `DD.MM.YYYY` format and an existing place ID. Optional fields can be empty. The existing `tio_kl_v_insert` trigger creates both the basic and detail row. `tio_kl_v_update` updates their corresponding attributes and rejects a changed or empty JMBG with its original database error. JMBG remains editable in the form so the database can demonstrate that rule. `tio_kl_v_delete` deletes details before basic data, respecting the foreign key. Updates/deletes identify the selected view row by its original JMBG.
+
+The application sends a single statement to the view and commits the transaction, including trigger work. A failure rolls it back and preserves rejected save input, so a failed detail write must not leave partial basic changes. No package flags, client-side business checks or manual writes to the fragments are added. The original `Klijent` and `Klijent_V_Pre` remain independent. Only matching basic/detail rows appear in the inner-join view. The existing 200-row paging and original database error display apply. For the Oracle mechanism, see [DML triggers](https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/dml-triggers.html).
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -399,7 +408,11 @@ Updates identify the record using every part of its original primary key. Forms 
 
 36. Add a basic row first, then add its details using the same JMBG and an existing place. Edit optional fields, address and birth date; check the joined view. Test duplicate/missing/overlength values, date/numeric errors and nonexistent basic/place IDs. Change the detail key to another existing basic row without details, verifying original-key targeting and database constraints. Delete details and confirm that the basic row remains, then check that the original/comparison clients are unchanged.
 
+37. Add a full client through `Klijent_V_Pun`, then inspect both fragments. Edit first/surname and detail attributes together. Attempt a JMBG change and verify the existing trigger error. Try a nonexistent place on insert/update and confirm that neither fragment retains a partial change. Test duplicate/required/length/date/number errors, delete a full client and confirm that both fragment rows disappear. Compare the original and comparison clients before/after, and verify paging and zero-row updates after a concurrent deletion.
+
 ## Verification
+
+The owner confirmed detail-fragment CRUD against Oracle. Full-view verification checks SQL directed only to the view and local INSTEAD OF trigger equivalents for paired insert, split update, protected JMBG, ordered delete, second-write failure and transaction rollback. The local adapter reports matched view rows because SQLite's own DML row counts differ; production row counts still come directly from python-oracledb. Actual Oracle triggers, error codes and row counts must be confirmed through the live menu.
 
 The owner confirmed basic-fragment CRUD against Oracle. Detail-fragment verification covers the two-step basic/detail workflow, seven-field CRUD, leading zeroes, dates and NULLs, original-key updates, both foreign keys, duplicate/required/length errors, rollback and independent detail deletion. Local verification uses a joined view to check displayed values; native Oracle behavior must still be confirmed through the live menu.
 
