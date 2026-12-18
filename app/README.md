@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows and debt items. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers and final decision statuses. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -61,6 +61,9 @@ Choose **Tabele** in the menu bar:
 | `PlanOtplate` | Plan ID/date, principal amount, number of installments, annuity, rates, validity duration and contract/signer/currency IDs. |
 | `StavkaPlana` | Plan ID/period, due date, disbursements, installment/principal/interest, other payments, remaining principal, deposit flow, description and net/discounted cash flow. |
 | `StavkaStanjaDuga` | Plan ID, debt item ordinal, amount, debt type ID and copied debt type name. |
+| `VrstaDuga` | Debt type ID and source debt type name. |
+| `OvlasceniPotpisnik` | Authorized signer ID, first name and surname. |
+| `KonacniStatus` | Final decision status ID and source status name. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -142,7 +145,7 @@ For a first live test, enter an unused decision number, a date, an existing requ
 
 All fields remain editable, including the decision number and copied name, so database constraints and trigger errors can be demonstrated. When saving an edit, unchanged `idStatusa` and `nazivStatusa` are omitted from UPDATE. Changing only the copied name therefore reaches the protection trigger rather than being masked by an unnecessary assignment of the unchanged status ID. Changing `idStatusa` includes that assignment and lets the existing trigger refresh the copied name. Editing both still leaves the selected status as the source of its name. All assignment fragments are fixed SQL strings; entered values remain bind parameters.
 
-The application does not calculate the installment, copy status names or manually update related rows. Oracle checks the existing request, staff, status, place and repayment-method references. A decision already used by `UgovorOKreditu` may reject a primary key change or deletion; the original database message is displayed and the operation rolls back. Source-name propagation remains the responsibility of the existing `KonacniStatus` trigger and can be demonstrated by renaming a status in SQL Developer until its own application menu is added.
+The application does not calculate the installment, copy status names or manually update related rows. Oracle checks the existing request, staff, status, place and repayment-method references. A decision already used by `UgovorOKreditu` may reject a primary key change or deletion; the original database message is displayed and the operation rolls back. To demonstrate source-name propagation, rename a status through **Tabele > KonacniStatus**, then reopen the decision menu to reload its copied names.
 
 ## Loan contracts
 
@@ -152,7 +155,7 @@ For a first live test, use an unused contract number and an existing approved de
 
 All contract fields remain editable. Unchanged `idPotpisnika`, `imePotpisnika` and `prezimePotpisnika` are omitted from UPDATE using the existing fixed optional SQL assignment fragments. Changing only a copied name therefore reaches the protection trigger; an unnecessary assignment of the unchanged signer ID cannot hide that attempt. Changing `idPotpisnika` lets the existing trigger refresh both names, including when entered name copies are also modified. Oracle handles the copy and package flag; the application does not set flags or update signer records itself.
 
-The existing UNIQUE constraint allows at most one contract per decision. A contract referenced by `PlanOtplate` may reject a primary key change or deletion. These errors are displayed as returned by Oracle and the transaction rolls back. Renaming the source signer and verifying its cascade can be done in SQL Developer until `OvlasceniPotpisnik` receives its own application menu.
+The existing UNIQUE constraint allows at most one contract per decision. A contract referenced by `PlanOtplate` may reject a primary key change or deletion. These errors are displayed as returned by Oracle and the transaction rolls back. To demonstrate source-name propagation, edit a signer through **Tabele > OvlasceniPotpisnik**, then reopen the contract menu to reload the copied names.
 
 ## Repayment plans
 
@@ -176,9 +179,33 @@ Operations target the original `StavkaPlana`. The independent horizontal-partiti
 
 Choose **Tabele > StavkaStanjaDuga**. All five columns are displayed and editable. Enter an existing plan ID, an unused positive `rbStavkeDuga` within that plan, a nonnegative debt amount and an existing `idVrsteDuga`. In the original lookup data, `1` is principal, `2` regular interest, `3` default interest and `4` a fee. Leave `nazivVrsteDuga` empty on insert: the existing trigger retrieves it from `VrstaDuga`. Amounts are entered from the prepared debt state; the application does not calculate them from installments.
 
-The primary key is `(idPlana, rbStavkeDuga)`. Updates and deletes use both original values and deletion confirmation shows both. Ordinary changes omit unchanged `idVrsteDuga` and `nazivVrsteDuga` from UPDATE. A direct copied-name change therefore reaches the existing protection trigger, while changing the type ID lets its trigger refresh the name, including when both are edited. Source-name propagation remains in the existing `VrstaDuga` trigger and can be demonstrated in SQL Developer until the lookup has its own menu.
+The primary key is `(idPlana, rbStavkeDuga)`. Updates and deletes use both original values and deletion confirmation shows both. Ordinary changes omit unchanged `idVrsteDuga` and `nazivVrsteDuga` from UPDATE. A direct copied-name change therefore reaches the existing protection trigger, while changing the type ID lets its trigger refresh the name, including when both are edited. To demonstrate source-name propagation, rename a type through **Tabele > VrstaDuga**, then return to the debt-item menu to reload its copies.
 
 Oracle validates the plan/type references, duplicate composite key, required values, positive ordinal and nonnegative amount. Zero debt is allowed, while ordinal zero is rejected. A failed operation rolls back and keeps the form's input; a successful delete removes only the selected debt item. The application changes no Oracle triggers or package flags and performs no manual cascade statements.
+
+## Debt types
+
+Choose **Tabele > VrstaDuga**. The form contains `idVrsteDuga` and `nazivVrsteDuga`, both editable. Add an unused numeric ID and a name; Oracle validates the primary key, required values and the name's 100-character column size. Updates locate the record by its original ID, and an unreferenced test type can be edited and deleted normally.
+
+Changing a source name through this menu invokes the existing `tau_vrsta_duga_naziv` trigger, which refreshes all matching `StavkaStanjaDuga` copies. Open that table again to see the refreshed values. The application sends one source UPDATE and commits its transaction; it does not issue child UPDATE statements or change package flags. If saving fails, rollback covers both the source update and trigger work.
+
+A type referenced by debt items can be renamed, while its foreign key may reject deletion or a primary key change. The original Oracle error is displayed and a rejected form remains available for correction. For a first CRUD test, use an unused type ID; for the denormalization demonstration, rename a referenced type and compare its item copies before/after.
+
+## Authorized signers
+
+Choose **Tabele > OvlasceniPotpisnik**. The form contains three editable fields: `idPotpisnika`, `ime` and `prezime`. Enter an unused numeric ID, a first name and a surname. Oracle validates the primary key, required values and the name/surname column sizes of 60/80 characters. Updates locate the record using its original ID. An unreferenced test signer can be edited and deleted normally.
+
+Changing a first name, surname or both invokes the existing `tau_potpisnik_ugovor` trigger, which refreshes both copied names in all matching contracts. Open **Tabele > UgovorOKreditu** again to see them. The application sends one source UPDATE and commits its transaction, including trigger work; it does not update copied names itself or alter package flags. `PlanOtplate` keeps its reference through the signer ID.
+
+Foreign keys from either contracts or repayment plans may prevent deleting a referenced signer or changing its ID. The original Oracle error is displayed and the operation rolls back. For a basic CRUD test, use an unused signer ID. For the denormalization demonstration, edit a referenced signer's name and compare all matching contracts before/after, while other signers' contracts remain unchanged.
+
+## Final decision statuses
+
+Choose **Tabele > KonacniStatus**. The form contains two editable fields: `idStatusa` and `nazivStatusa`. Enter an unused numeric ID and a name. Oracle validates the primary key, required values and the name's 150-character column size. Updates locate the status by its original ID; an unreferenced test status can be edited and deleted normally.
+
+Renaming a status invokes the existing `tau_status_naziv` trigger, which refreshes the copied name in every matching `Odluka`. Open **Tabele > Odluka** again to see the updated names. The application sends one source UPDATE and commits its transaction, including trigger work. It changes no copied names or package flags itself, and a rollback also undoes trigger updates. This menu edits status definitions; an individual decision's status selection is edited through its `Odluka` form.
+
+A status referenced by decisions may reject a primary key change or deletion through its existing foreign key. The original Oracle error is displayed and the form stays available after a rejected save. For a basic CRUD test use an unused status ID; for the denormalization demonstration rename a referenced status and compare its decision copies before/after.
 
 ## Operations
 
@@ -215,6 +242,9 @@ Updates identify the record using every part of its original primary key. Forms 
 15. Add a repayment plan for an existing contract, edit its date/annuity/signer, and delete it while it has no dependents. Add two distinct plan IDs for one contract to verify that multiple plans are allowed. Attempt a duplicate ID, missing contract/signer/currency, an invalid date, zero principal/term/duration and negative rates. Confirm that schedule rows or debt items prevent deleting their parent plan or changing its ID.
 16. Add a schedule item to an existing plan using an unused period, a valid date and numeric values, entering zero for unused amounts. Edit it and then delete it, keeping rows sharing either part of its key available for comparison. Test a duplicate pair, nonexistent plan, negative period, invalid date/number and an empty required amount. Verify that period zero and negative cash flows are accepted, optional description can be NULL, and paging remains limited to 200 displayed rows.
 17. Add a debt item for an existing plan and debt type, leaving the name empty. Verify its copied name, edit the amount, attempt a direct name change and then choose another type to verify the refreshed name. Test a duplicate pair, missing plan/type, ordinal zero and negative/empty debt. Verify that zero debt is accepted and that deleting a selected pair preserves other items sharing either part of its key.
+18. Add, edit and delete an unused debt type. Try a duplicate/empty/nonnumeric ID, an empty name and a name exceeding 100 characters. Rename a referenced type through its menu and reload debt items to see all matching copies; confirm that other types' copies stay unchanged. Attempt deletion or key modification of a referenced type to demonstrate the existing foreign key.
+19. Add, edit and delete an unused authorized signer. Test a duplicate/empty/nonnumeric ID, missing first/surname and overly long names. Edit a referenced signer's first name, surname or both, then reload contracts to check all matching copies. Verify that a reference from a contract or a repayment plan prevents deleting that signer or changing its ID.
+20. Add, edit and delete an unused final status. Test a duplicate/empty/nonnumeric ID, an empty name and a name exceeding 150 characters. Rename a referenced status through its menu, then reload decisions and compare all matching copies while other statuses' decisions remain unchanged. Confirm that decision references prevent deletion or ID changes of their status.
 
 ## Verification
 
@@ -241,3 +271,9 @@ Repayment-plan local checks cover eleven editable fields, date/decimal round tri
 The owner confirmed repayment-plan CRUD against Oracle. Schedule-item local checks cover fourteen editable fields, both-key targeting and changes, date/decimal/quoted-text values, NULL versus literal `NULL`, period zero, negative flows, primary/foreign key and required/format/range/length errors, rollback, delete cancellation/success, preservation of peer rows and 200-row paging over 252 items. These are interface checks with the local adapter; confirm the Oracle constraints and effects on analytic queries against the live database. No schedule calculation triggers or procedures are added by this extension.
 
 The owner confirmed schedule-item CRUD against Oracle. Debt-item local checks cover an initially empty table, five editable fields, composite-key updates/deletes, numeric values, optional type/name assignments, simulated copy population/protection, type changes, zero amount, required/duplicate/foreign key/range errors, rollback, delete cancellation/success and preservation of peer rows. The adapter simulates the relevant BEFORE triggers to test interface behavior; demonstrate actual Oracle copy and source-name cascade behavior against the live database.
+
+The owner confirmed debt-item CRUD against Oracle. Debt-type local checks cover two editable fields, numeric/original-ID updates, quoted names, literal `NULL`, cancellation, duplicate/required/numeric/length errors, referenced-type protection and deletion of an unused type. A SQLite fixture trigger models source-name propagation for checking that the interface sends only one source UPDATE and that rollback undoes both source and copies. Confirm the actual Oracle trigger/package behavior using the live menu demonstration above.
+
+The owner confirmed debt-type CRUD against Oracle. Signer local checks cover three editable fields, numeric/original-ID updates, Unicode and quoted names, literal `NULL`, cancellation, duplicate/required/numeric/length errors, contract/plan reference protection and unused-signer deletion. A fixture trigger models name propagation to multiple contracts and checks that commit failure rolls back source and copies. The interface sends one source UPDATE; demonstrate the actual Oracle trigger/package behavior through the live signer/contract menus.
+
+The owner confirmed signer CRUD against Oracle. Final-status local checks cover two editable fields, numeric/original-ID updates, quoted names, literal `NULL`, cancellation, duplicate/required/numeric/length errors, referenced-status protection and unused-status deletion. A fixture trigger models source-name propagation to multiple decisions and checks rollback of source and copies if commit fails. The interface sends one source UPDATE; verify the actual Oracle trigger/package behavior through the live status/decision menus.

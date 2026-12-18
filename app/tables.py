@@ -604,4 +604,83 @@ TABLES = {
         },
         "delete": "DELETE FROM StavkaStanjaDuga WHERE idPlana = :key_idPlana AND rbStavkeDuga = :key_rbStavkeDuga",
     },
+    "VrstaDuga": {
+        "title": "Vrste duga",
+        "key_fields": ("idVrsteDuga",),
+        "date_fields": (),
+        "columns": (
+            ("idVrsteDuga", "ID vrste duga", 150),
+            ("nazivVrsteDuga", "Naziv vrste duga", 400),
+        ),
+        "select": """
+            SELECT idVrsteDuga, nazivVrsteDuga
+              FROM VrstaDuga
+             ORDER BY idVrsteDuga
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM VrstaDuga",
+        "insert": """
+            INSERT INTO VrstaDuga (idVrsteDuga, nazivVrsteDuga)
+            VALUES (TO_NUMBER(:idVrsteDuga), :nazivVrsteDuga)
+        """,
+        "update": """
+            UPDATE VrstaDuga
+               SET idVrsteDuga = TO_NUMBER(:idVrsteDuga), nazivVrsteDuga = :nazivVrsteDuga
+             WHERE idVrsteDuga = :key_idVrsteDuga
+        """,
+        "delete": "DELETE FROM VrstaDuga WHERE idVrsteDuga = :key_idVrsteDuga",
+    },
+    "OvlasceniPotpisnik": {
+        "title": "Ovlašćeni potpisnici",
+        "key_fields": ("idPotpisnika",),
+        "date_fields": (),
+        "columns": (
+            ("idPotpisnika", "ID potpisnika", 150),
+            ("ime", "Ime", 220),
+            ("prezime", "Prezime", 260),
+        ),
+        "select": """
+            SELECT idPotpisnika, ime, prezime
+              FROM OvlasceniPotpisnik
+             ORDER BY idPotpisnika
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM OvlasceniPotpisnik",
+        "insert": """
+            INSERT INTO OvlasceniPotpisnik (idPotpisnika, ime, prezime)
+            VALUES (TO_NUMBER(:idPotpisnika), :ime, :prezime)
+        """,
+        "update": """
+            UPDATE OvlasceniPotpisnik
+               SET idPotpisnika = TO_NUMBER(:idPotpisnika), ime = :ime, prezime = :prezime
+             WHERE idPotpisnika = :key_idPotpisnika
+        """,
+        "delete": "DELETE FROM OvlasceniPotpisnik WHERE idPotpisnika = :key_idPotpisnika",
+    },
+    "KonacniStatus": {
+        "title": "Konačni statusi",
+        "key_fields": ("idStatusa",),
+        "date_fields": (),
+        "columns": (
+            ("idStatusa", "ID statusa", 150),
+            ("nazivStatusa", "Naziv statusa", 430),
+        ),
+        "select": """
+            SELECT idStatusa, nazivStatusa
+              FROM KonacniStatus
+             ORDER BY idStatusa
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM KonacniStatus",
+        "insert": """
+            INSERT INTO KonacniStatus (idStatusa, nazivStatusa)
+            VALUES (TO_NUMBER(:idStatusa), :nazivStatusa)
+        """,
+        "update": """
+            UPDATE KonacniStatus
+               SET idStatusa = TO_NUMBER(:idStatusa), nazivStatusa = :nazivStatusa
+             WHERE idStatusa = :key_idStatusa
+        """,
+        "delete": "DELETE FROM KonacniStatus WHERE idStatusa = :key_idStatusa",
+    },
 }
