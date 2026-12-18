@@ -1114,4 +1114,112 @@ TABLES = {
         """,
         "delete": "DELETE FROM StavkaPlana_H_Part WHERE idPlana = :key_idPlana AND period = :key_period",
     },
+    "Klijent_V_Pre": {
+        "title": "Klijenti pre vertikalnog particionisanja",
+        "key_fields": ("JMBG",),
+        "date_fields": ("datumRodjenja",),
+        "columns": (
+            ("JMBG", "JMBG", 150),
+            ("ime", "Ime", 140),
+            ("imeRoditelja", "Ime roditelja", 140),
+            ("prezime", "Prezime", 160),
+            ("datumRodjenja", "Datum rođenja", 140),
+            ("pol", "Pol", 65),
+            ("ulica", "Ulica", 200),
+            ("broj", "Broj", 75),
+            ("idMesta", "ID mesta", 90),
+        ),
+        "select": """
+            SELECT JMBG, ime, imeRoditelja, prezime,
+                   TO_CHAR(datumRodjenja, 'DD.MM.YYYY') AS datumRodjenja,
+                   pol, ulica, broj, idMesta
+              FROM Klijent_V_Pre
+             ORDER BY JMBG
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM Klijent_V_Pre",
+        "insert": """
+            INSERT INTO Klijent_V_Pre
+                (JMBG, ime, imeRoditelja, prezime, datumRodjenja,
+                 pol, ulica, broj, idMesta)
+            VALUES
+                (:JMBG, :ime, :imeRoditelja, :prezime,
+                 TO_DATE(:datumRodjenja, 'FXDD.MM.YYYY'),
+                 :pol, :ulica, :broj, TO_NUMBER(:idMesta))
+        """,
+        "update": """
+            UPDATE Klijent_V_Pre
+               SET JMBG = :JMBG, ime = :ime, imeRoditelja = :imeRoditelja,
+                   prezime = :prezime,
+                   datumRodjenja = TO_DATE(:datumRodjenja, 'FXDD.MM.YYYY'),
+                   pol = :pol, ulica = :ulica, broj = :broj,
+                   idMesta = TO_NUMBER(:idMesta)
+             WHERE JMBG = :key_JMBG
+        """,
+        "delete": "DELETE FROM Klijent_V_Pre WHERE JMBG = :key_JMBG",
+    },
+    "Klijent_V_Osnovni": {
+        "title": "Klijenti - osnovni podaci",
+        "key_fields": ("JMBG",),
+        "date_fields": (),
+        "columns": (
+            ("JMBG", "JMBG", 150),
+            ("ime", "Ime", 220),
+            ("prezime", "Prezime", 260),
+        ),
+        "select": """
+            SELECT JMBG, ime, prezime
+              FROM Klijent_V_Osnovni
+             ORDER BY JMBG
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM Klijent_V_Osnovni",
+        "insert": """
+            INSERT INTO Klijent_V_Osnovni (JMBG, ime, prezime)
+            VALUES (:JMBG, :ime, :prezime)
+        """,
+        "update": """
+            UPDATE Klijent_V_Osnovni
+               SET JMBG = :JMBG, ime = :ime, prezime = :prezime
+             WHERE JMBG = :key_JMBG
+        """,
+        "delete": "DELETE FROM Klijent_V_Osnovni WHERE JMBG = :key_JMBG",
+    },
+    "Klijent_V_Detalji": {
+        "title": "Klijenti - detaljni podaci",
+        "key_fields": ("JMBG",),
+        "date_fields": ("datumRodjenja",),
+        "columns": (
+            ("JMBG", "JMBG", 150),
+            ("imeRoditelja", "Ime roditelja", 160),
+            ("datumRodjenja", "Datum rođenja", 150),
+            ("pol", "Pol", 65),
+            ("ulica", "Ulica", 220),
+            ("broj", "Broj", 75),
+            ("idMesta", "ID mesta", 100),
+        ),
+        "select": """
+            SELECT JMBG, imeRoditelja, TO_CHAR(datumRodjenja, 'DD.MM.YYYY') AS datumRodjenja,
+                   pol, ulica, broj, idMesta
+              FROM Klijent_V_Detalji
+             ORDER BY JMBG
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM Klijent_V_Detalji",
+        "insert": """
+            INSERT INTO Klijent_V_Detalji
+                (JMBG, imeRoditelja, datumRodjenja, pol, ulica, broj, idMesta)
+            VALUES
+                (:JMBG, :imeRoditelja, TO_DATE(:datumRodjenja, 'FXDD.MM.YYYY'),
+                 :pol, :ulica, :broj, TO_NUMBER(:idMesta))
+        """,
+        "update": """
+            UPDATE Klijent_V_Detalji
+               SET JMBG = :JMBG, imeRoditelja = :imeRoditelja,
+                   datumRodjenja = TO_DATE(:datumRodjenja, 'FXDD.MM.YYYY'),
+                   pol = :pol, ulica = :ulica, broj = :broj, idMesta = TO_NUMBER(:idMesta)
+             WHERE JMBG = :key_JMBG
+        """,
+        "delete": "DELETE FROM Klijent_V_Detalji WHERE JMBG = :key_JMBG",
+    },
 }

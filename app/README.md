@@ -77,8 +77,11 @@ Choose **Tabele** in the menu bar:
 | `OpsteInformacije` | Profile ID, user category, rates, loan type/currency/term/amount-range IDs and both copied term bounds. |
 | `StavkaPlana_H_Pre` | The same fourteen schedule columns in the ordinary table used before horizontal partitioning. |
 | `StavkaPlana_H_Part` | The same fourteen schedule columns in the table range-partitioned by due date. |
+| `Klijent_V_Pre` | The complete nine-column client comparison table before vertical partitioning. |
+| `Klijent_V_Osnovni` | JMBG, first name and surname in the basic vertical fragment. |
+| `Klijent_V_Detalji` | JMBG, parent's name, birth date, sex, street, number and place ID in the detail fragment. |
 
-The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
+The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. The `Klijent` menu targets the original table. The vertical-partitioning demonstration uses separate data; its basic and detail rows are joined by `Klijent_V_Pun` and are independent of the original clients.
 
 The `TABLES` dictionary contains column labels and manually written SQL statements. It configures the interface and does not generate SQL from entity classes.
 
@@ -304,6 +307,28 @@ Oracle chooses the range partition from `datumDospeca`; the application sends no
 
 The existing 200-row pagination, date/numeric conversions and commit/rollback handling apply to this table. This update creates no database objects or validation rules.
 
+## Vertical partitioning: comparison table
+
+Choose **Tabele > Klijent_V_Pre**. This menu edits the existing comparison table from script 67. Its nine fields match the original client layout: `JMBG`, `ime`, `imeRoditelja`, `prezime`, `datumRodjenja`, `pol`, `ulica`, `broj` and `idMesta`. All fields are editable; dates use `DD.MM.YYYY`, JMBG stays text with leading zeroes preserved, and place IDs are converted with `TO_NUMBER`.
+
+Every statement for this entry targets `Klijent_V_Pre`. This table is independent of `Klijent` and the split `Klijent_V_Osnovni`/`Klijent_V_Detalji` tables behind `Klijent_V_Pun`; the application does not synchronize them. Updates and deletes use the selected row's original JMBG. Oracle enforces the primary key, required names/date/place, column lengths and the foreign key to `Mesto`. There is no client-side JMBG format, sex or date validation. Existing 200-row pagination, commit/rollback and original error display apply. No schema changes or new triggers are introduced.
+
+## Vertical partitioning: basic client data
+
+Choose **Tabele > Klijent_V_Osnovni**. This entry edits the existing physical basic-data table from script 67. It has three editable text fields: `JMBG`, `ime` and `prezime`. JMBG remains text, preserving leading zeroes. Oracle enforces the primary key, required names and existing 13/60/80-character column limits. The form adds no format checks or read-only restrictions.
+
+Updates locate the row by its original JMBG. An unreferenced row can have its JMBG changed, while the foreign key from `Klijent_V_Detalji` rejects deleting or changing the key of a row that already has details. The application shows that original error after rollback and preserves rejected save input. A name change is visible through the `Klijent_V_Pun` join when matching details exist.
+
+This menu sends SQL directly to `Klijent_V_Osnovni`; the INSTEAD OF triggers on `Klijent_V_Pun` apply to operations on that view, not direct table operations. Adding only the basic row creates no detail row, so it appears in the joined view once its details also exist. The original `Klijent` and comparison `Klijent_V_Pre` remain independent. The standard 200-row paging and transaction handling apply. No schema changes, new triggers or automatic child writes are added.
+
+## Vertical partitioning: client details
+
+Choose **Tabele > Klijent_V_Detalji**. The form has seven editable fields: `JMBG`, `imeRoditelja`, `datumRodjenja`, `pol`, `ulica`, `broj` and `idMesta`. For a new client, first add its basic row through `Klijent_V_Osnovni`, then enter its same JMBG here with an existing place ID. Oracle checks both foreign keys, the primary key, required birth date/place and column lengths. Dates use `DD.MM.YYYY`; JMBG and address number stay text, preserving leading zeroes and values such as `7A`. Optional fields can be empty.
+
+Updates locate the detail row using its original JMBG. Direct key changes are submitted to Oracle: the new basic row must exist and must not already have a detail row. The interface adds no key lock or business validation. Direct deletion removes only the details and leaves the basic row; the joined `Klijent_V_Pun` then has no matching full row for that JMBG. The view's INSTEAD OF triggers apply to operations on the view, not to these direct table operations.
+
+Every statement for this menu targets `Klijent_V_Detalji`. Its ordinary attribute edits are visible in the joined view when a matching basic row exists. The original and comparison client tables remain independent. The existing paging, commit/rollback and original error messages apply, and rejected saves keep their input. No new schema objects, triggers or automatic writes to other client tables are added.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -368,7 +393,19 @@ Updates identify the record using every part of its original primary key. Forms 
 
 33. Open the partitioned table, add rows under an existing plan using unused periods and dates in different partition ranges, then edit and delete them. Verify the same composite-key, required/numeric/date/foreign-key checks as for the comparison table. Test an in-partition date update and a date change across a partition boundary, observing the current Oracle `ROW MOVEMENT` setting. Confirm that the original and ordinary comparison tables are unaffected.
 
+34. Open `Klijent_V_Pre`, add a fictional client using an unused JMBG and an existing place, edit the row and delete it. Check leading zeroes, dates, optional NULL fields, key changes, duplicate/required/length/conversion/foreign-key failures and pagination. Compare original `Klijent` rows before/after to verify that only the independent comparison table changes. References to the original client do not reference its comparison copy.
+
+35. Add a basic client row with an unused JMBG, edit its names and unreferenced key, then delete it. Try duplicate/missing/overlength values. Rename a row with details and check its name through the joined view while its detail values remain unchanged. Confirm that the detail foreign key rejects deleting or changing the JMBG of that row. Compare the original and comparison client data to confirm independence.
+
+36. Add a basic row first, then add its details using the same JMBG and an existing place. Edit optional fields, address and birth date; check the joined view. Test duplicate/missing/overlength values, date/numeric errors and nonexistent basic/place IDs. Change the detail key to another existing basic row without details, verifying original-key targeting and database constraints. Delete details and confirm that the basic row remains, then check that the original/comparison clients are unchanged.
+
 ## Verification
+
+The owner confirmed basic-fragment CRUD against Oracle. Detail-fragment verification covers the two-step basic/detail workflow, seven-field CRUD, leading zeroes, dates and NULLs, original-key updates, both foreign keys, duplicate/required/length errors, rollback and independent detail deletion. Local verification uses a joined view to check displayed values; native Oracle behavior must still be confirmed through the live menu.
+
+The owner confirmed vertical comparison-table CRUD against Oracle. Basic-fragment checks reuse the three-field person-record GUI flow with text JMBG keys, leading zeroes, required/length errors, rollback and detail-reference protection. Local verification models the detail relationship and joined-name display; actual Oracle constraints still require confirmation through the live menu.
+
+The owner confirmed partitioned schedule-table CRUD against Oracle. The vertical comparison table uses the existing client form and SQL execution path. Local verification checks client CRUD, original-JMBG targeting, leading zeroes, date/NULL handling, errors, rollback and pagination, with an explicit independence check against the original client table. Confirm native Oracle constraints through the live menu.
 
 The owner confirmed ordinary comparison-table CRUD against Oracle. The partitioned-table interface reuses the schedule-item GUI checks for all fourteen fields, composite-key changes, rollback and pagination, with independence checks for both other schedule tables. A local fixture can model rejection of an across-partition date update; native Oracle routing, partition movement and error codes must be confirmed against the live database.
 
