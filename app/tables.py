@@ -763,4 +763,84 @@ TABLES = {
         """,
         "delete": "DELETE FROM PredsednikKreditnogOdbora WHERE idPredsednika = :key_idPredsednika",
     },
+    "VrstaKredita": {
+        "title": "Vrste kredita",
+        "key_fields": ("idVrsteKredita",),
+        "date_fields": (),
+        "columns": (
+            ("idVrsteKredita", "ID vrste kredita", 160),
+            ("nazivVrsteKredita", "Naziv vrste kredita", 430),
+        ),
+        "select": """
+            SELECT idVrsteKredita, nazivVrsteKredita
+              FROM VrstaKredita
+             ORDER BY idVrsteKredita
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM VrstaKredita",
+        "insert": """
+            INSERT INTO VrstaKredita (idVrsteKredita, nazivVrsteKredita)
+            VALUES (TO_NUMBER(:idVrsteKredita), :nazivVrsteKredita)
+        """,
+        "update": """
+            UPDATE VrstaKredita
+               SET idVrsteKredita = TO_NUMBER(:idVrsteKredita), nazivVrsteKredita = :nazivVrsteKredita
+             WHERE idVrsteKredita = :key_idVrsteKredita
+        """,
+        "delete": "DELETE FROM VrstaKredita WHERE idVrsteKredita = :key_idVrsteKredita",
+    },
+    "Valuta": {
+        "title": "Valute",
+        "key_fields": ("idValute",),
+        "date_fields": (),
+        "columns": (
+            ("idValute", "ID valute", 140),
+            ("oznakaValute", "Oznaka valute", 160),
+            ("nazivValute", "Naziv valute", 340),
+        ),
+        "select": """
+            SELECT idValute, oznakaValute, nazivValute
+              FROM Valuta
+             ORDER BY idValute
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM Valuta",
+        "insert": """
+            INSERT INTO Valuta (idValute, oznakaValute, nazivValute)
+            VALUES (TO_NUMBER(:idValute), :oznakaValute, :nazivValute)
+        """,
+        "update": """
+            UPDATE Valuta
+               SET idValute = TO_NUMBER(:idValute), oznakaValute = :oznakaValute, nazivValute = :nazivValute
+             WHERE idValute = :key_idValute
+        """,
+        "delete": "DELETE FROM Valuta WHERE idValute = :key_idValute",
+    },
+    "Banka": {
+        "title": "Banke",
+        "key_fields": ("idBanke",),
+        "date_fields": (),
+        "columns": (
+            ("idBanke", "ID banke", 140),
+            ("nazivBanke", "Naziv banke", 360),
+            ("sifraBanke", "Šifra banke", 150),
+        ),
+        "select": """
+            SELECT idBanke, nazivBanke, sifraBanke
+              FROM Banka
+             ORDER BY idBanke
+             OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+        """,
+        "count": "SELECT COUNT(*) FROM Banka",
+        "insert": """
+            INSERT INTO Banka (idBanke, nazivBanke, sifraBanke)
+            VALUES (TO_NUMBER(:idBanke), :nazivBanke, :sifraBanke)
+        """,
+        "update": """
+            UPDATE Banka
+               SET idBanke = TO_NUMBER(:idBanke), nazivBanke = :nazivBanke, sifraBanke = :sifraBanke
+             WHERE idBanke = :key_idBanke
+        """,
+        "delete": "DELETE FROM Banka WHERE idBanke = :key_idBanke",
+    },
 }

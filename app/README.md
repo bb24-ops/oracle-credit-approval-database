@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts and credit committee chairs. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies and banks. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -67,6 +67,9 @@ Choose **Tabele** in the menu bar:
 | `NacinOtplate` | Repayment method ID and unique method name. |
 | `KreditniAnaliticar` | Credit analyst ID, first name and surname. |
 | `PredsednikKreditnogOdbora` | Credit committee chair ID, first name and surname. |
+| `VrstaKredita` | Loan type ID and unique loan type name. |
+| `Valuta` | Currency ID, unique code and currency name. |
+| `Banka` | Bank ID, name and unique bank code. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -230,6 +233,24 @@ Choose **Tabele > PredsednikKreditnogOdbora**. The form contains three editable 
 
 The existing foreign key prevents deleting or changing the ID of a chair already referenced by a decision. Database errors are displayed after rollback, and a rejected save leaves the entered values available for correction. This extension adds no dependencies, triggers, schema changes or application-side business validation.
 
+## Loan types
+
+Choose **Tabele > VrstaKredita**. The form contains two editable fields: `idVrsteKredita` and `nazivVrsteKredita`. Enter an unused numeric ID and a unique name. Oracle enforces the primary key, required name, UNIQUE constraint and existing 80-character name limit. The application sends bound SQL values, displays original database errors and preserves rejected form input after rollback.
+
+Updates locate the type by its original ID. Renaming it preserves existing ID references. Requests, contracts and general information profiles reference loan types, so their existing foreign keys prevent deleting or changing the ID of a type still in use. To select another type for a request or contract, use that record's form. No schema changes, new triggers or application-side business checks are added.
+
+## Currencies
+
+Choose **Tabele > Valuta**. The form contains three editable fields: `idValute`, `oznakaValute` and `nazivValute`. Enter an unused numeric ID, a unique code such as `USD`, and a name. Oracle enforces the primary key, required code/name, UNIQUE code constraint and existing 3/80-character column limits. The interface sends bound SQL values and displays original database errors; it adds no business validation or automatic case conversion.
+
+Updates locate a currency by its original ID. Requests, contracts, repayment plans and general information profiles reference `idValute`. Editing a code/name keeps those ID links; existing foreign keys prevent deleting or changing the ID of a currency still in use. Failed operations roll back, and rejected saves retain the entered values. No database schema changes or additional triggers are required.
+
+## Banks
+
+Choose **Tabele > Banka**. The form contains three editable fields: `idBanke`, `nazivBanke` and `sifraBanke`. Enter an unused numeric ID, a name and a unique bank code. The code is sent as text, preserving leading zeroes. Oracle enforces the primary key, required name/code, UNIQUE code constraint and existing 100/3-character column limits. Rejected saves roll back and retain their entered values, with the original database error displayed.
+
+Updates locate a bank by its original ID. Income records reference `PodatakOPrimanju.idBanke`; the existing foreign key prevents deletion or ID changes of a bank still in use. Editing a bank name keeps those references. The salary-account checks use `sifraBanke` when an income record is inserted or updated. The bank form sends only its own row changes and adds no validation, triggers or schema changes.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -274,7 +295,19 @@ Updates identify the record using every part of its original primary key. Forms 
 
 23. Add, edit and delete an unused credit committee chair. Try a duplicate ID, missing names, a nonnumeric ID and names exceeding their column lengths. Edit a referenced chair's name and confirm that decisions keep the same chair ID; attempt to delete or change the ID of that chair to demonstrate foreign key protection.
 
+24. Add, edit and delete an unused loan type. Try a duplicate ID/name, missing values, a nonnumeric ID and a name longer than 80 characters. Rename a referenced type and verify that related records keep their type ID. Attempt to delete or change the ID of a used type and check the original Oracle error.
+
+25. Add an unused currency ID with a unique code/name, edit it and delete it while it has no references. Try a duplicate ID/code, missing values, a nonnumeric ID, a code longer than 3 characters and a name longer than 80 characters. Confirm that a used currency's ID cannot be changed or deleted and that editing its code/name keeps related IDs intact.
+
+26. Add an unused bank ID/name with a unique code, edit it and delete it while it has no references. Verify that a text code with leading zeroes is preserved. Try a duplicate ID/code, missing values, a nonnumeric ID, a name longer than 100 characters and a code longer than 3 characters. Confirm that income records prevent deletion or ID changes of their bank, and that renaming the bank preserves the income links.
+
 ## Verification
+
+The owner confirmed currency CRUD against Oracle. Bank verification reuses the existing three-field GUI checks for text codes, name changes, invalid input, rollback and income-reference protection. Local adapters do not execute Oracle-specific salary-account triggers; confirm live Oracle behavior through the application.
+
+The owner confirmed loan-type CRUD against Oracle. Currency checks reuse the existing three-field GUI flow with currency constraints, including unique codes, original-ID updates, rollback and protection of referenced currencies. Local adapters do not execute the live Oracle database; confirm native constraints through the application.
+
+The owner confirmed committee-chair CRUD against Oracle. The loan-type extension reuses the existing two-field lookup forms and transaction/error handling. Local verification uses the existing lookup GUI checks with loan-type constraints and references; real Oracle constraints must also be confirmed through the application.
 
 The owner confirmed credit-analyst CRUD against Oracle. The committee-chair extension reuses the existing CRUD forms and SQL execution path. Local verification uses the existing person-record GUI checks for chair insert/update/delete, quoted and Unicode names, invalid input, rollback and decision-reference protection. These checks use a local adapter; live Oracle operations still need confirmation through the application.
 
