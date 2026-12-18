@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places and municipalities. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places, municipalities, repayment term ranges, loan amount ranges and general loan information profiles. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
 ## Source layout
 
@@ -72,6 +72,9 @@ Choose **Tabele** in the menu bar:
 | `Banka` | Bank ID, name and unique bank code. |
 | `Mesto` | Place ID, name and municipality ID. |
 | `Opstina` | Municipality ID and name. |
+| `RokOtplate` | Repayment term ID, minimum months and maximum months. |
+| `IznosKredita` | Amount range ID, minimum amount and maximum amount. |
+| `OpsteInformacije` | Profile ID, user category, rates, loan type/currency/term/amount-range IDs and both copied term bounds. |
 
 The application initially displays employers. Switching tables changes the headings, displayed data and SQL statements used by the form. Client operations target the original `Klijent` table. The independent `Klijent_V_Pun` partitioning demonstration is a separate database object and is not synchronized by this application.
 
@@ -265,6 +268,26 @@ Choose **Tabele > Opstina**. The form contains two editable fields: `idOpstine` 
 
 Updates locate a municipality by its original ID. `Mesto.idOpstine` references municipalities; the existing foreign key prevents deleting or changing the ID of one still referenced by a place. Renaming it keeps those ID links. To assign a place to another municipality, use the `Mesto` form. No new dependencies, schema changes, triggers or application-side business rules are introduced.
 
+## Repayment term ranges
+
+Choose **Tabele > RokOtplate**. The form contains three editable numeric fields: `idRoka`, `minRokMeseci` and `maxRokMeseci`. Enter an unused ID and a month range. Oracle enforces the primary key, required bounds and the existing check `minRokMeseci >= 1 AND minRokMeseci <= maxRokMeseci`. SQL uses `TO_NUMBER` for all three values; the application performs no range or numeric validation before sending the statement.
+
+Updates locate a range by its original ID. The existing `tau_rok_info` trigger propagates changed minimum/maximum values into matching `OpsteInformacije` copies in the same transaction. The application sends only one source UPDATE and does not set package flags or update copies itself. Commit/rollback includes the trigger's work. Existing references from `OpsteInformacije.idRoka` prevent deletion or ID changes of used ranges. Original database errors are displayed and rejected saves retain their input. No new triggers or schema changes are added.
+
+## Loan amount ranges
+
+Choose **Tabele > IznosKredita**. The form contains three editable numeric fields: `idIznosa`, `minIznos` and `maxIznos`. Enter an unused ID and the bounds; the database columns support two decimal places. Oracle enforces the primary key, required bounds and existing check `minIznos > 0 AND minIznos <= maxIznos`. The application sends all three values through SQL `TO_NUMBER`, with no additional range checks.
+
+Updates locate a range by its original ID. `OpsteInformacije.idIznosa` references it, so existing foreign keys reject deletion or ID changes of a used range. Editing its bounds keeps those ID links. Amount bounds are stored in `IznosKredita`, and this form requires no copied-column propagation or new triggers. Successful changes commit; failures roll back and display the original database error while preserving rejected form input.
+
+## General loan information
+
+Choose **Tabele > OpsteInformacije**. The form contains all ten columns: `idInformacija`, `kategorijaKorisnika`, `NKS`, `interkalarnaStopa`, `idVrsteKredita`, `idValute`, `idRoka`, `idIznosa`, `minRokMeseci` and `maxRokMeseci`. Enter existing IDs from the four lookup tables. All fields remain editable, so Oracle can demonstrate its constraints and protected-copy errors. The form adds no business validation.
+
+On insert, leave the copied month bounds empty; the existing `tbi_info_rok` trigger retrieves both values from `RokOtplate`. Changing `idRoka` invokes `tbu_info_idroka` to refresh them. A direct copied-bound change is submitted to Oracle, where `tbu_info_kopije_roka` rejects it. As with the other denormalized forms, unchanged `idRoka` and copied bounds are omitted from an UPDATE. This keeps an ordinary category/rate update separate from changing the term and lets the database guard detect direct copy edits.
+
+Changing source bounds through **Tabele > RokOtplate**, with `tau_rok_info` enabled, refreshes the copies; reload this view to see them. The application never sets package flags or propagates copies itself. Updates target the original profile ID. Requests reference `idInformacija`, so their existing foreign key protects a used profile from deletion or ID modification. Successful operations commit; errors roll back and display the original database message while preserving rejected form input. No new triggers or schema changes are introduced.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -319,7 +342,19 @@ Updates identify the record using every part of its original primary key. Forms 
 
 28. Add, edit and delete an unused municipality. Try a duplicate ID, missing ID/name, a nonnumeric ID and a name longer than 100 characters. Rename a referenced municipality and verify that places keep its ID. Attempt to delete or change the ID of that municipality and confirm the foreign key error. Names are not required to be unique.
 
+29. Add an unused repayment term range, edit its bounds and ID, then delete it while it has no references. Try a duplicate/missing ID, missing bounds, nonnumeric values, minimum zero and a maximum below the minimum. With the existing denormalization triggers enabled, edit a referenced range and compare its copied bounds in `OpsteInformacije`; verify that the existing foreign key prevents deleting or changing the ID of that range.
+
+30. Add an unused amount range with decimal bounds, edit its bounds and ID, then delete it while it has no references. Try a duplicate/missing ID, missing bounds, nonnumeric values, minimum zero/negative and a maximum below the minimum. Edit a referenced range and verify that general information keeps its range ID; confirm that references prevent deleting or changing the ID of that range.
+
+31. Add an unused general-information profile with existing lookup IDs and blank month copies; verify that Oracle fills both. Edit its category/rates normally, try direct copied-bound edits, and change its term ID to check both refreshed copies. Rename source bounds through `RokOtplate` and reload the profile. Test duplicate/required/numeric/category-length/missing-lookup errors, then delete the unused profile. Confirm that a request prevents deletion or ID modification of its referenced profile.
+
 ## Verification
+
+The owner confirmed amount-range CRUD against Oracle. General-information verification passes 101 local checks, including the existing 93 checks and eight added interface scenarios. These cover blank-copy insertion, unchanged-term/copy omission, direct-copy guard errors, term changes, source-bound propagation, atomic rollback, all four lookup references and request-protected deletion. A local adapter simulates BEFORE triggers and a fixture trigger models source propagation; actual Oracle trigger/package execution must still be confirmed through the live menus above.
+
+The owner confirmed repayment-term CRUD against Oracle. Loan-amount-range verification reuses the three-field GUI checks for decimal numeric values, required/duplicate/range errors, original-ID updates, rollback and general-information references. These are local interface checks; verify native Oracle constraints through the live application.
+
+The owner confirmed municipality CRUD against Oracle. Repayment-term checks reuse the existing three-field GUI flow with numeric bounds, range/required/duplicate errors, referenced-ID protection and transaction rollback. A local fixture models propagation of both bounds into general-information rows; actual Oracle trigger/package execution still needs confirmation through the live application.
 
 The owner confirmed place CRUD against Oracle. Municipality verification reuses the existing lookup GUI checks for insert/update/delete, invalid input, rollback, repeated names and protection of municipality references from places. Local adapters do not verify native Oracle execution; confirm these operations through the live application.
 
@@ -333,7 +368,7 @@ The owner confirmed committee-chair CRUD against Oracle. The loan-type extension
 
 The owner confirmed credit-analyst CRUD against Oracle. The committee-chair extension reuses the existing CRUD forms and SQL execution path. Local verification uses the existing person-record GUI checks for chair insert/update/delete, quoted and Unicode names, invalid input, rollback and decision-reference protection. These checks use a local adapter; live Oracle operations still need confirmation through the application.
 
-The owner confirmed repayment-method CRUD against Oracle. Credit-analyst local checks cover the three-field menu/form, Unicode and quoted names, updates by original ID, cancellation, literal `NULL`, duplicate/required/numeric/length errors, name changes preserving decision references, rollback after commit failure and referenced-ID/delete protection. The current suite passes 93 local checks. These use a local adapter, not the live Oracle instance; verify the real Oracle constraints through the application.
+The owner confirmed repayment-method CRUD against Oracle. Credit-analyst local checks cover the three-field menu/form, Unicode and quoted names, updates by original ID, cancellation, literal `NULL`, duplicate/required/numeric/length errors, name changes preserving decision references, rollback after commit failure and referenced-ID/delete protection. At that stage, the suite passed 93 local checks. These use a local adapter, not the live Oracle instance; verify the real Oracle constraints through the application.
 
 The project owner confirmed the initial connection and employer viewer against Oracle Database `23.26.3.0.0`, using `BP3_NOVI` in `FREEPDB1`.
 
