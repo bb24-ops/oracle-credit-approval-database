@@ -296,6 +296,20 @@ class DatabaseApp:
         return {f"key_{name}": values[name] for name in config["key_fields"]}
 
     def open_record_form(self, record=None):
+        places = []
+        employers = []
+        banks = []
+        has_place_lookup = self.current_table in ("Poslodavac", "Klijent")
+        try:
+            if has_place_lookup:
+                places = database.fetch_places(self.connection)
+            elif self.current_table in ("Zaposlenje", "PodatakOPrimanju"):
+                employers = database.fetch_employers(self.connection)
+                if self.current_table == "PodatakOPrimanju":
+                    banks = database.fetch_banks(self.connection)
+        except database.Error as error:
+            self.show_error(error)
+            return
         self.form_table = self.current_table
         config = TABLES[self.form_table]
         self.original_key = (
@@ -311,7 +325,12 @@ class DatabaseApp:
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(1, weight=1)
         self.form_values = {}
+        self.form_widgets = {}
         self.original_values = {}
+        if self.form_table == "PodatakOPrimanju":
+            self.income_flag_labels = {"": "", "0": "NE", "1": "DA"}
+            self.income_flag_codes = {label: code for code, label in self.income_flag_labels.items()}
+            self.income_flag_choices = {}
         for index, (name, label, width) in enumerate(config["columns"]):
             value = record[index] if record is not None else None
             variable = tk.StringVar(master=self.form, value="" if value is None else str(value))
@@ -319,12 +338,100 @@ class DatabaseApp:
             self.original_values[name] = variable.get()
             if name in config["date_fields"]:
                 label += " (DD.MM.YYYY)"
+            if has_place_lookup and name == "idMesta":
+                label = "Mesto"
+            elif self.form_table in ("Zaposlenje", "PodatakOPrimanju") and name == "mbPoslodavca":
+                label = "Poslodavac"
+            elif self.form_table == "PodatakOPrimanju":
+                label = {
+                    "idBanke": "Banka",
+                    "racunURaiffeisen": "Račun u Raiffeisen banci",
+                    "isplataGotovine": "Isplata gotovine",
+                }.get(name, label)
             ttk.Label(frame, text=label).grid(
                 row=index, column=0, sticky="w", padx=(0, 14), pady=7
             )
-            entry = ttk.Entry(frame, textvariable=variable)
+            if has_place_lookup and name == "idMesta":
+                self.place_labels = {
+                    str(place_id): f"{place_name} (ID: {place_id})"
+                    for place_id, place_name in places
+                }
+                self.place_ids = {label: place_id for place_id, label in self.place_labels.items()}
+                self.place_ids[""] = ""
+                self.place_choice = tk.StringVar(master=self.form)
+                entry = ttk.Combobox(
+                    frame, textvariable=self.place_choice,
+                    values=("", *self.place_labels.values()), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", self.select_place)
+                variable.trace_add("write", self.update_place_label)
+                self.update_place_label()
+            elif self.form_table == "Klijent" and name == "pol":
+                self.gender_labels = {"": "", "M": "M", "Z": "Z"}
+                self.gender_codes = {label: code for code, label in self.gender_labels.items()}
+                self.gender_choice = tk.StringVar(master=self.form)
+                entry = ttk.Combobox(
+                    frame, textvariable=self.gender_choice,
+                    values=tuple(self.gender_codes), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", self.select_client_gender)
+                variable.trace_add("write", self.update_client_gender_label)
+                self.update_client_gender_label()
+            elif self.form_table == "TekuciRacun" and name == "statusRacuna":
+                entry = ttk.Combobox(
+                    frame, textvariable=variable,
+                    values=("", "AKTIVAN", "BLOKIRAN", "ZATVOREN"), state="readonly",
+                )
+            elif self.form_table in ("Zaposlenje", "PodatakOPrimanju") and name == "mbPoslodavca":
+                self.employer_labels = {
+                    str(employer_id): f"{employer_name} (MB: {employer_id})"
+                    for employer_id, employer_name in employers
+                }
+                self.employer_ids = {label: employer_id for employer_id, label in self.employer_labels.items()}
+                self.employer_ids[""] = ""
+                self.employer_choice = tk.StringVar(master=self.form)
+                entry = ttk.Combobox(
+                    frame, textvariable=self.employer_choice,
+                    values=("", *self.employer_labels.values()), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", self.select_employer)
+                variable.trace_add("write", self.update_employer_label)
+                self.update_employer_label()
+            elif self.form_table == "Zaposlenje" and name == "vrstaRadnogOdnosa":
+                entry = ttk.Combobox(
+                    frame, textvariable=variable,
+                    values=("", "Na neodredjeno", "Na odredjeno"), state="readonly",
+                )
+            elif self.form_table == "PodatakOPrimanju" and name == "idBanke":
+                self.bank_labels = {
+                    str(bank_id): f"{bank_name} (ID: {bank_id})"
+                    for bank_id, bank_name in banks
+                }
+                self.bank_ids = {label: bank_id for bank_id, label in self.bank_labels.items()}
+                self.bank_ids[""] = ""
+                self.bank_choice = tk.StringVar(master=self.form)
+                entry = ttk.Combobox(
+                    frame, textvariable=self.bank_choice,
+                    values=("", *self.bank_labels.values()), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", self.select_income_bank)
+                variable.trace_add("write", self.update_income_bank_label)
+                self.update_income_bank_label()
+            elif self.form_table == "PodatakOPrimanju" and name in ("racunURaiffeisen", "isplataGotovine"):
+                choice = tk.StringVar(master=self.form)
+                self.income_flag_choices[name] = choice
+                entry = ttk.Combobox(
+                    frame, textvariable=choice,
+                    values=tuple(self.income_flag_codes), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_income_flag(field))
+                variable.trace_add("write", lambda *args, field=name: self.update_income_flag_label(field))
+                self.update_income_flag_label(name)
+            else:
+                entry = ttk.Entry(frame, textvariable=variable)
+            self.form_widgets[name] = entry
             if record is not None and name in config.get("readonly_on_edit", ()):
-                entry.state(["readonly"])
+                entry.state(["disabled"] if isinstance(entry, ttk.Combobox) else ["readonly"])
             entry.grid(row=index, column=1, sticky="ew", pady=7)
             if index == 0:
                 entry.focus_set()
@@ -334,6 +441,59 @@ class DatabaseApp:
         self.save_button = ttk.Button(buttons, text="Sačuvaj", command=self.save_record)
         self.save_button.pack(side="left")
         self.form.grab_set()
+
+    def select_place(self, event=None):
+        self.form_values["idMesta"].set(self.place_ids[self.place_choice.get()])
+
+    def update_place_label(self, *args):
+        place_id = self.form_values["idMesta"].get()
+        label = self.place_labels.get(place_id, f"ID: {place_id}" if place_id else "")
+        self.place_choice.set(label)
+
+    def select_client_gender(self, event=None):
+        self.form_values["pol"].set(self.gender_codes[self.gender_choice.get()])
+
+    def update_client_gender_label(self, *args):
+        code = self.form_values["pol"].get()
+        self.gender_choice.set(self.gender_labels.get(code, code))
+
+    def select_employer(self, event=None):
+        self.form_values["mbPoslodavca"].set(self.employer_ids[self.employer_choice.get()])
+
+    def update_employer_label(self, *args):
+        employer_id = self.form_values["mbPoslodavca"].get()
+        label = self.employer_labels.get(employer_id, f"MB: {employer_id}" if employer_id else "")
+        self.employer_choice.set(label)
+
+    def select_income_bank(self, event=None):
+        bank_id = self.bank_ids[self.bank_choice.get()]
+        self.form_values["idBanke"].set(bank_id)
+        # U postojecem modelu Raiffeisen banka ima ID 1.
+        self.form_values["racunURaiffeisen"].set("1" if bank_id == "1" else "0")
+        if bank_id:
+            self.form_values["isplataGotovine"].set("0")
+
+    def update_income_bank_label(self, *args):
+        bank_id = self.form_values["idBanke"].get()
+        self.bank_choice.set(self.bank_labels.get(bank_id, f"ID: {bank_id}" if bank_id else ""))
+
+    def update_income_flag_label(self, field):
+        code = self.form_values[field].get()
+        self.income_flag_choices[field].set(self.income_flag_labels.get(code, code))
+
+    def select_income_flag(self, field):
+        code = self.income_flag_codes[self.income_flag_choices[field].get()]
+        self.form_values[field].set(code)
+        if field == "isplataGotovine" and code == "1":
+            self.form_values["idBanke"].set("")
+            self.form_values["brojRacunaZaZaradu"].set("")
+            self.form_values["racunURaiffeisen"].set("0")
+        elif field == "racunURaiffeisen":
+            if code == "1":
+                self.form_values["idBanke"].set("1")
+                self.form_values["isplataGotovine"].set("0")
+            elif code == "0" and self.form_values["idBanke"].get() == "1":
+                self.form_values["idBanke"].set("")
 
     def save_record(self):
         config = TABLES[self.form_table]
@@ -647,6 +807,12 @@ class CollectionReportWindow(tk.Toplevel):
                 "period_label": "Godina",
                 "row_label": "godina",
             },
+            "TOP 3 meseca": {
+                "fetch_rows": database.fetch_top_months_collection,
+                "period_label": "Mesec",
+                "row_label": "meseci",
+                "interest_share": True,
+            },
         }
         self.title("Analitička obrada - planirana naplata")
         self.geometry("1120x560")
@@ -687,7 +853,7 @@ class CollectionReportWindow(tk.Toplevel):
         self.refresh_button.pack(side="left")
         ttk.Label(frame, textvariable=self.result_context).grid(row=2, column=0, sticky="w", pady=(0, 8))
 
-        columns = (
+        self.columns = (
             ("period", "Mesec", 130),
             ("broj_rata", "Broj rata", 120),
             ("ukupno_anuiteta", "Ukupno anuiteta (RSD)", 240),
@@ -699,13 +865,11 @@ class CollectionReportWindow(tk.Toplevel):
         table_frame.columnconfigure(0, weight=1)
         table_frame.rowconfigure(0, weight=1)
         self.table = ttk.Treeview(
-            table_frame, columns=[column[0] for column in columns],
+            table_frame, columns=[column[0] for column in self.columns],
             show="headings", selectmode="browse",
         )
         self.table.grid(row=0, column=0, sticky="nsew")
-        for name, label, width in columns:
-            self.table.heading(name, text=label)
-            self.table.column(name, width=width, minwidth=width, anchor="w")
+        self.configure_columns(self.reports["Mesečno"])
         vertical = ttk.Scrollbar(table_frame, orient="vertical", command=self.table.yview)
         horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.table.xview)
         vertical.grid(row=0, column=1, sticky="ns")
@@ -714,6 +878,15 @@ class CollectionReportWindow(tk.Toplevel):
         ttk.Label(frame, textvariable=self.status).grid(row=4, column=0, sticky="w", pady=(8, 0))
         self.year_entry.bind("<Return>", self.show_results)
         self.bind("<F5>", self.refresh)
+
+    def configure_columns(self, report):
+        columns = self.columns
+        if report.get("interest_share"):
+            columns += (("udeo_kamate_pct", "Udeo kamate (%)", 180),)
+        self.table.configure(columns=[column[0] for column in columns])
+        for name, label, width in columns:
+            self.table.heading(name, text=report["period_label"] if name == "period" else label)
+            self.table.column(name, width=width, minwidth=width, anchor="w")
 
     def show_results(self, event=None):
         return self.load_results(self.year.get(), self.mode.get())
@@ -746,7 +919,7 @@ class CollectionReportWindow(tk.Toplevel):
 
         self.applied_year = year
         self.applied_mode = mode
-        self.table.heading("period", text=report["period_label"])
+        self.configure_columns(report)
         for item in self.table.get_children():
             self.table.delete(item)
         self.row_values.clear()

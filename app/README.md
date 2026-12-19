@@ -4,7 +4,7 @@ Python/Tkinter application for the existing Oracle BP3 database. It supports vie
 
 The **Grafovske pretrage** menu also provides parameterized common-employer and indirect-connection searches, plus hybrid loan-request and average-income reports using the existing `graf_klijenata` SQL property graph and relational tables. Each opens its own result window using the same Oracle connection.
 
-The **Analitička obrada > Planirana naplata** entry opens one window with **Mesečno/Godišnje** options, a shared year input and RSD amounts from the existing `naplata_av` analytic view.
+The **Analitička obrada > Planirana naplata** entry opens one window with **Mesečno/Godišnje/TOP 3 meseca** options, a shared year input and RSD amounts from the existing `naplata_av` analytic view.
 
 ## Source layout
 
@@ -12,7 +12,7 @@ The **Analitička obrada > Planirana naplata** entry opens one window with **Mes
 | --- | --- |
 | `main.py` | Creates the main window, starts `DatabaseApp` and enters the event loop. |
 | `ui.py` | Login, menus, CRUD forms, navigation, graph/analytics windows and original database errors. |
-| `database.py` | Connection handling, CRUD pages/transactions, paginated graph/hybrid queries and the monthly/yearly analytic-view queries. |
+| `database.py` | Connection handling, CRUD pages/transactions, paginated graph/hybrid queries and monthly/yearly/TOP-3 analytic-view queries. |
 | `tables.py` | The `TABLES` dictionary with column definitions and manually written SQL for each supported table or view. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -90,11 +90,29 @@ The application initially displays employers. Switching tables changes the headi
 
 The `TABLES` dictionary contains column labels and manually written SQL statements. It configures the interface and does not generate SQL from entity classes.
 
+## Employer place selection
+
+Choose **Tabele > Poslodavac** and open **Dodaj** or **Izmeni**. The form's **Mesto** field is a readonly drop-down populated from `Mesto`, ordered by place name and ID. Options display `nazivMesta (ID: idMesta)`, so employees can choose by name and distinguish places with identical names. Editing preselects the employer's current place.
+
+The visible label is separate from the raw `idMesta` form variable. Selecting an option updates that ID, and the existing parameterized INSERT/UPDATE sends the ID to Oracle. Names are not written into `Poslodavac`. The blank option remains available and is passed as an empty value; Oracle's existing required-field constraint handles it. A place removed after the list was loaded is handled by the existing foreign key and normal error/rollback flow.
+
+The list reloads whenever an employer form opens. A lookup read error displays the original database message before opening a partial form. Reopen the form to see later place additions or renames. The direct SELECT helper and place-selector callbacks are shared with the client form. No schema objects, write SQL or dependencies are changed.
+
+## Client place and gender selection
+
+Choose **Tabele > Klijent** and open **Dodaj** or **Izmeni**. **Mesto** uses the same named-place drop-down as the employer form, including IDs to distinguish duplicate names. **Pol** displays **M** or **Z** and sends that same existing code to Oracle. Editing preselects both current values; a new form starts with empty selections.
+
+The visible labels have separate raw form variables, so existing bound INSERT/UPDATE statements still receive `idMesta` and the gender code. The form preserves the original JMBG for update targeting. Cancelling does not write either selection. Place options reload whenever the form opens, and lookup errors display the original database message before creating a partial form.
+
+An empty place selection is submitted to Oracle, which enforces the existing NOT NULL/foreign-key rules. Gender remains optional: choosing the blank option sends an empty value, stored as NULL. The schema does not define a gender CHECK constraint; the new options represent the M/Z codes in the existing data. A different value already stored in a row remains visible and is preserved unless the user selects another option. No automatic normalization or new database restriction is introduced.
+
+On a failed write, the normal rollback/error flow preserves both selected labels and raw values. The original client table uses these selectors; the separate vertical-partition demonstration tables/views keep their existing forms.
+
 ## Current accounts
 
-Choose **Tabele > TekuciRacun**. All five fields are editable, including the account number and owner's JMBG. Both date fields are labelled with the `DD.MM.YYYY` format. No client-side checks are made for the account number, status, date order or account ownership.
+Choose **Tabele > TekuciRacun**. The account number, opening/closing dates and owner's JMBG remain text-entry fields. **Status računa** is a readonly drop-down with `AKTIVAN`, `BLOKIRAN` and `ZATVOREN`, plus a blank selection. Editing preselects the stored status. The owner's JMBG is entered manually; no client list is loaded. Both date fields are labelled with the `DD.MM.YYYY` format. No additional business-rule checks are introduced.
 
-Use `AKTIVAN`, `BLOKIRAN` or `ZATVOREN` according to the existing database constraints. For an active or blocked account, leave the closing date empty. For a closed account, enter a closing date on or after the opening date and set `ZATVOREN` in the same form. These rules are enforced by Oracle; an invalid combination is sent to the database and its original error is displayed.
+Choose `AKTIVAN`, `BLOKIRAN` or `ZATVOREN` according to the existing database constraints. The selected text is sent as the existing bound `statusRacuna` value. For an active or blocked account, leave the closing date empty. For a closed account, enter a closing date on or after the opening date and choose `ZATVOREN` in the same form. These rules are enforced by Oracle; an invalid combination is sent to the database and its original error is displayed. The application does not automatically add or clear the closing date.
 
 The form explicitly submits opening date and status. Leaving a required field empty submits NULL rather than omitting that column, so Oracle's NOT NULL rule applies; the column's default is not substituted by the application.
 
@@ -102,29 +120,41 @@ The owner's JMBG must reference an existing `Klijent`. Existing foreign keys and
 
 ## Employment records
 
-Choose **Tabele > Zaposlenje**. The display and form include all eight columns of the denormalized table. Dates use `DD.MM.YYYY`; an empty end date represents NULL.
+Choose **Tabele > Zaposlenje**. The display and form include all eight columns of the denormalized table. Dates use `DD.MM.YYYY`; an empty end date represents NULL. The form has a named-employer selector and a drop-down for employment type.
 
 An employment record is identified by the pair `(JMBG, mbPoslodavca)`. Updates and deletes send both original key values to the WHERE clause, and the delete confirmation displays both. Changing one employment must not affect another employment of the same client or another client of the same employer.
 
-Enter a JMBG and employer registration number that already exist. With the original employment triggers enabled, `nazivPoslodavca` may be left empty on insert: Oracle copies the employer name from `Poslodavac`. The field remains available for demonstrating that the insert trigger replaces an incorrect name and that the update trigger rejects direct changes to the stored copy. Change the source name through **Tabele > Poslodavac**, then refresh employment records to see the trigger's propagation.
+Enter an existing JMBG manually and choose **Poslodavac** by name. The list is loaded from `Poslodavac`, ordered by name and registration number, with labels `naziv (MB: mbPoslodavca)`. Including MB distinguishes identical names and preserves leading zeroes. The visible label is separate from the raw MB variable; the existing INSERT receives the selected MB as a bind value. No client list is loaded.
+
+**Vrsta radnog odnosa** offers `Na neodredjeno` and `Na odredjeno`, matching the existing seed values, plus a blank selection. The selected text is sent unchanged. A blank value remains NULL, and a different value already stored in an existing row is displayed and preserved until the user selects another option. This selector adds no database CHECK constraint or automatic end-date calculation.
+
+With the original employment triggers enabled, `nazivPoslodavca` may be left empty on insert: Oracle copies the employer name from `Poslodavac`. The application does not fill that copy when an employer is selected. The field remains available for demonstrating that the insert trigger replaces an incorrect name and that the update trigger rejects direct changes to the stored copy. Change the source name through **Tabele > Poslodavac**, then refresh employment records to see the trigger's propagation.
 
 Oracle's composite foreign key from `PodatakOPrimanju` can prevent deletion of a referenced employment. A rejected operation rolls back and displays the database message. The application sends no manual cascade statements and changes no database triggers.
 
-When adding an employment record, `JMBG` and `mbPoslodavca` are entered normally. When editing one, both values remain visible and are read-only. Other fields remain editable. This follows the original denormalization example, which assumes the employment pair stays fixed. Record a different client/employer relationship with a new employment record. The read-only setting applies to the application form; it does not add a database-side restriction on direct SQL updates.
+When adding an employment record, JMBG is typed and MB is chosen through the employer selector. When editing one, JMBG remains a readonly text field and the preselected employer combo is disabled, so neither part of the composite key can be changed through the form. Employment type and the other non-key fields remain editable. This follows the original denormalization example, which assumes the employment pair stays fixed. Record a different client/employer relationship with a new employment record. These UI settings add no database-side restriction on direct SQL updates.
+
+Employer options reload whenever the employment form opens. Lookup failures display the original database message before creating a partial form. Empty or stale selections are submitted through the normal SQL/error flow, where Oracle enforces required keys and foreign keys. Failed writes retain the selected employer and employment type and roll back as before.
 
 ## Income records
 
 Choose **Tabele > PodatakOPrimanju**. All eleven columns of the final table are displayed and available in the form. This includes `prosecnaBrutoZarada`, `prosecnaNetoZarada` and `poslednjiNetoIznos`, added by the existing optimization scripts. The income ID identifies the row; the pair `(JMBG, mbPoslodavca)` must reference one existing employment record.
 
-Enter the payment flags as numbers, without client-side checks:
+Choose **Banka** and **Poslodavac** from named drop-down lists. Bank labels include the bank ID and employer labels include MB to distinguish identical names. Existing IDs remain the SQL bind values. JMBG and the salary account number stay manual text inputs; the application does not load a client list or choose an account on the client's behalf.
+
+The **Račun u Raiffeisen banci** and **Isplata gotovine** fields display `DA/NE`, mapped to the stored `1/0` values:
 
 | Payment method | `racunURaiffeisen` | `isplataGotovine` | Bank and account |
 | --- | --- | --- | --- |
-| Cash | `0` | `1` | Leave both bank ID and salary account empty. |
-| Raiffeisen account | `1` | `0` | Bank ID `1` and an existing account belonging to the specified client. |
-| Another bank | `0` | `0` | The corresponding bank ID and its account number. Existing Oracle triggers check the 18-digit format, bank prefix and checksum. |
+| Cash | NE (`0`) | DA (`1`) | No bank or salary account. |
+| Raiffeisen account | DA (`1`) | NE (`0`) | Bank ID `1` and an existing account belonging to the specified client. |
+| Another bank | NE (`0`) | NE (`0`) | The corresponding bank and its account number. Existing Oracle triggers check the 18-digit format, bank prefix and checksum. |
 
-For a first test, use an unused numeric income ID, enter an amount and an existing employment pair, set the flags to `0` and `1` for cash, and leave the account, bank and three derived fields empty. The form submits both flags explicitly; empty fields do not invoke column defaults. Numeric values are converted by Oracle with `TO_NUMBER`. Account numbers and JMBG are bound as text to preserve leading zeroes.
+Selecting a bank sets the Raiffeisen flag to DA for ID `1` and NE for any other bank, and sets cash payment to NE. ID `1` follows the existing CHECK constraint, so bank renaming does not affect that rule. Selecting **Isplata gotovine = DA** clears bank and salary account and sets the Raiffeisen flag to NE. Selecting **Račun u Raiffeisen banci = DA** chooses bank `1` and cash NE. Selecting that flag's NE option while bank `1` is selected clears the bank choice; the user can then choose another bank or cash. Changing banks keeps the typed account number available for manual correction; choosing cash clears it visibly.
+
+These linked changes run only on explicit combo selections. Opening an existing record preselects its stored bank, employer and flags without recalculating them. Raw-value traces update labels without triggering further linked changes. Blank flags are submitted as NULL, and other invalid combinations still reach the existing Oracle constraints. No pre-save business validator, new constraint or trigger is introduced. A lookup read error displays the original message before opening a partial form; catalogs reload on each form opening.
+
+For a first test, use an unused numeric income ID, enter an amount and an existing client's JMBG, choose that client's employer, select cash DA, and leave the three derived fields empty. The form submits numeric flag codes explicitly; empty fields do not invoke column defaults. Numeric values are converted by Oracle with `TO_NUMBER`. Account numbers and JMBG are bound as text to preserve leading zeroes. Cancel leaves the stored row unchanged; a rejected save preserves the visible choices and entered values.
 
 Existing Oracle triggers initialize the three derived fields to NULL on insert and maintain them from monthly details/procedures. When editing, the form compares each derived field's text with its value when the form opened. Unchanged derived fields are omitted from the UPDATE, because their protection triggers reject even same-value direct assignments. An attempted change is included and sent to Oracle so the database can return its original error. Assignment fragments are fixed SQL strings in `tables.py`; input values remain bind parameters. The application does not calculate or unlock derived values.
 
@@ -384,13 +414,15 @@ Pages contain up to 200 rows sorted by connected-client JMBG, common-employer nu
 
 ## Analytic processing: planned collection
 
-Choose **Analitička obrada > Planirana naplata**. The single report window has a year input (initially 2027) and **Mesečno/Godišnje** radio buttons. **Prikaži/Enter** displays the selected year and mode. Clicking either mode also runs that report immediately using the entered year. Opening the window itself does not run a query.
+Choose **Analitička obrada > Planirana naplata**. The single report window has a year input (initially 2027) and **Mesečno/Godišnje/TOP 3 meseca** radio buttons. **Prikaži/Enter** displays the selected year and mode. Clicking a mode also runs that report immediately using the entered year. Opening the window itself does not run a query.
 
 **Mesečno** uses the first SELECT from script 89, reading `naplata_av HIERARCHIES (naplata_vreme_h)` at level `MESEC`. It displays the month, installment count, total annuities, principal and interest. **Godišnje** uses the second SELECT at level `GODINA`, displaying one annual row with those four aggregates. The first column's heading changes from **Mesec** to **Godina** after a successful query. The application does not sum monthly rows to calculate the yearly result.
 
-Both existing queries bind the raw year through `TO_NUMBER(:godina)`, keep `broj_rata > 0` and order by the hierarchy's member name. Aggregates are provided by Oracle. The existing RSD-only, latest-plan selection and exclusion of period-zero credit disbursements remain defined in the source view. These amounts describe planned collection rather than actual payments. No database objects, SQL migrations or dependencies are added.
+**TOP 3 meseca** uses the third SELECT from script 89. Oracle sorts monthly members by `ukupno_anuiteta DESC`, then by the `YYYY-MM` member name, and applies `FETCH FIRST 3 ROWS ONLY`. Equal totals therefore prefer the earlier month. The extra **Udeo kamate (%)** column is `ROUND(100 * ukupno_kamate / NULLIF(ukupno_anuiteta, 0), 2)`; a zero denominator produces NULL. Fewer than three available months produce fewer rows. This mode has six columns; monthly/yearly modes keep their five columns. Column changes occur only after a successful query.
 
-**Osveži/F5** reloads the last successfully displayed year and mode. The context line identifies the mode and year belonging to the displayed rows. A failed mode switch or year conversion preserves the previous rows, period heading and context, leaves the requested input available, and shows the original database/driver error. A successful empty result clears the table. There is no application-side year validation.
+All three existing queries bind the raw year through `TO_NUMBER(:godina)` and read `naplata_av HIERARCHIES (naplata_vreme_h)`. Monthly and annual queries retain `broj_rata > 0`; TOP 3 retains the predicates of the third script-89 query. Oracle provides aggregates and TOP-3 ranking. The existing RSD-only, latest-plan selection and exclusion of period-zero credit disbursements remain defined in the source view. These amounts describe planned collection rather than actual payments. No database objects, SQL migrations or dependencies are added.
+
+**Osveži/F5** reloads the last successfully displayed year and mode. The context line identifies the mode and year belonging to the displayed rows. A failed mode switch or year conversion preserves the previous rows, columns, period heading and context, leaves the requested input available, and shows the original database/driver error. A successful empty result clears the table. There is no application-side year validation.
 
 Reopening the menu focuses the same window with its current selection and results. Closing it leaves the shared connection, graph windows and CRUD intact; reopening creates a fresh monthly view with year 2027. The report sends one SELECT per display/refresh, without commit/rollback calls. The main window continues to own the connection lifetime.
 
@@ -478,9 +510,29 @@ Updates identify the record using every part of its original primary key. Forms 
 
 43. Test another year, no-data results, NULL display, nonnumeric input, Enter/F5 and refresh after a source-data change in both modes. A failed mode switch must retain the earlier data, heading and context while showing the original error. Verify that reopening the menu focuses the same report and that closing/reopening it preserves the shared connection and all graph/CRUD state.
 
+44. In the same report, select **TOP 3 meseca** for 2027 and compare it with the third SELECT in script 89. Check descending annuity totals, earlier-month ordering for ties, the interest percentage and the maximum of three rows. Switch between all three modes to verify column changes. Check a year with fewer months, no results, a zero denominator, refresh and a failed query without losing the previous table.
+
+45. In **Poslodavac**, add an employer by choosing a named place from the drop-down. Reopen the saved row to check preselection, choose another place and verify its stored ID. Try a blank selection and confirm Oracle rejects it without losing the form input. Check duplicate place names, updated names after reopening the form and original errors if the selected place is removed before saving.
+
+46. In **Klijent**, choose a named place and **M/Z**, save and verify the stored place ID and M/Z code. Reopen the row to check preselection, change both choices, then test cancellation. Save a blank gender to confirm NULL is allowed. A blank or removed place must produce the original database error while retaining both choices.
+
+47. In **TekuciRacun**, select each account status from the drop-down and confirm edit preselection. Keep entering the owner JMBG manually. Test a closed account with a valid closing date, then missing/inconsistent dates and a blank status. Verify original Oracle errors, rollback and retained form values. The existing local account checks also cover the selector, four remaining text fields and direct status binding.
+
+48. In **Zaposlenje**, enter an existing JMBG and choose a named employer and employment type. Leave the copied employer name blank to demonstrate Oracle insert-trigger initialization. Reopen the saved row: JMBG must be readonly, the employer selector disabled and employment type still selectable. Verify type changes, cancellation, original database errors and selection retention after a rejected write.
+
+49. In **PodatakOPrimanju**, choose the bank and employer by name and enter JMBG manually. Confirm that Raiffeisen selects DA/NE flags, another bank selects NE/NE, and cash DA clears bank/account and selects Raiffeisen NE. Save and check 1/0 values in Oracle. Reopen each payment mode, test both flags manually, cancel a transition, and verify original account/ownership/employment errors and retained selections after a rejected save.
+
 ## Verification
 
-The owner confirmed both separate monthly/yearly reports against Oracle. The combined report passes 131 local checks, including earlier CRUD/graph scenarios and eight unified-report scenarios. It verifies one menu/window, automatic query and heading changes, correct monthly/yearly result sets, bound year conversion, refresh of the applied mode/year, recovery from a failed mode switch, NULL/empty results, and connection/state isolation. The earlier two-window analytics scenarios are superseded by this combined-window verification. Local hierarchy-result fixtures replace native Oracle analytics during the checks; confirm the combined interface through the live menu.
+Income-selector verification passes 163 local checks, including earlier scenarios and six new scenarios. It exercises bank/employer catalogs, duplicate names, DA/NE-to-1/0 bindings, Raiffeisen/other-bank/cash transitions, manual-flag linking, edit preselection, editable income employment references, cancellation, original database/commit errors, rollback and selection retention, missing/empty catalogs, bank renaming and ID-based Raiffeisen identification. Local fixtures do not execute Oracle's native salary-account validation or derived-value triggers; confirm these through the live form.
+
+Employment-selector verification passes 157 local checks, including earlier scenarios and six new selector scenarios. It covers named/sorted employers, identical names, MB strings with leading zeroes, actual combo selection, employment-type values, fixed keys on edit, type changes, cancellation, NULL/legacy types, blank/stale selections, lookup errors, refreshed names and empty catalogs. Local fixtures test the UI/SQL behavior; confirm native employment-copy triggers through the live Oracle form.
+
+The owner confirmed the employer selector against Oracle. Client place/gender verification passes 151 local checks, including previous CRUD/graph/analytics/lookup scenarios and seven client-selector scenarios. It verifies actual Tk selection events, M/Z bindings, edit preselection, original-key targeting, cancellation, optional NULL gender, preservation of nonstandard stored values, blank/stale-place database errors, rollback and input retention, refreshed names, lookup failures and empty catalogs. These checks use local database fixtures; confirm both selectors through the live Oracle client form.
+
+Employer place-selector verification passes 144 local checks, including earlier CRUD/graph/analytics scenarios and seven selector scenarios. It exercises actual Tk combobox selection events, duplicate place names, raw-ID binding on insert/update, edit preselection, cancellation, blank/stale selections rejected by database constraints, rollback/input retention, refreshed labels, lookup errors and an empty catalog. The checks use local database fixtures; confirm the selector through the existing Oracle connection.
+
+The owner confirmed the combined monthly/yearly interface against Oracle. TOP-3 verification passes 137 local checks: earlier CRUD/graph and unified-report scenarios plus six new scenarios. These cover SQL-side ranking and row limits, equal-total ordering, rounded percentages, zero denominators, fewer/empty results, switching between five and six columns, refresh, failed switches in both directions, bound-year errors, and read-only state isolation. Local hierarchy-result fixtures replace native Oracle analytics during these checks; confirm the TOP-3 SELECT through the live menu.
 
 The owner confirmed the hybrid loan-request report against Oracle. Combined income-report verification passes 123 local checks, including earlier CRUD/graph scenarios and eight income-report scenarios. It covers per-income aggregation, partial/all-NULL monthly values, decimal rounding, missing monthly records, distinct connection/income employers, stable paging, bound input, refresh, error recovery and four independent read-only windows. Local relational fixtures stand in for native GRAPH_TABLE matching; the new hybrid income SELECT still needs confirmation through the live Oracle menu.
 

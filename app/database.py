@@ -146,6 +146,18 @@ YEARLY_COLLECTION_SQL = """
 """
 
 
+TOP_MONTHS_COLLECTION_SQL = """
+    SELECT naplata_vreme_h.member_name AS mesec,
+           broj_rata, ukupno_anuiteta, ukupno_glavnice, ukupno_kamate,
+           ROUND(100 * ukupno_kamate / NULLIF(ukupno_anuiteta, 0), 2) AS udeo_kamate_pct
+      FROM naplata_av HIERARCHIES (naplata_vreme_h)
+     WHERE naplata_vreme_h.level_name = 'MESEC'
+       AND naplata_vreme_h.godina = TO_NUMBER(:godina)
+     ORDER BY ukupno_anuiteta DESC, naplata_vreme_h.member_name
+     FETCH FIRST 3 ROWS ONLY
+"""
+
+
 def connect(user, password, dsn):
     return oracledb.connect(
         user=user, password=password, dsn=dsn, tcp_connect_timeout=5
@@ -259,6 +271,30 @@ def fetch_monthly_collection(connection, year):
 def fetch_yearly_collection(connection, year):
     with connection.cursor() as cursor:
         cursor.execute(YEARLY_COLLECTION_SQL, {"godina": year})
+        return cursor.fetchall()
+
+
+def fetch_top_months_collection(connection, year):
+    with connection.cursor() as cursor:
+        cursor.execute(TOP_MONTHS_COLLECTION_SQL, {"godina": year})
+        return cursor.fetchall()
+
+
+def fetch_places(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idMesta, nazivMesta FROM Mesto ORDER BY nazivMesta, idMesta")
+        return cursor.fetchall()
+
+
+def fetch_employers(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT mbPoslodavca, naziv FROM Poslodavac ORDER BY naziv, mbPoslodavca")
+        return cursor.fetchall()
+
+
+def fetch_banks(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idBanke, nazivBanke FROM Banka ORDER BY nazivBanke, idBanke")
         return cursor.fetchall()
 
 
