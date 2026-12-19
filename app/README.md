@@ -2,7 +2,7 @@
 
 Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places, municipalities, repayment term ranges, loan amount ranges and general loan information profiles. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
-The **Grafovske pretrage** menu also provides parameterized common-employer and indirect-connection searches against the existing `graf_klijenata` SQL property graph. Each opens its own result window using the same Oracle connection.
+The **Grafovske pretrage** menu also provides parameterized common-employer and indirect-connection searches, plus hybrid loan-request and average-income reports using the existing `graf_klijenata` SQL property graph and relational tables. Each opens its own result window using the same Oracle connection.
 
 ## Source layout
 
@@ -10,7 +10,7 @@ The **Grafovske pretrage** menu also provides parameterized common-employer and 
 | --- | --- |
 | `main.py` | Creates the main window, starts `DatabaseApp` and enters the event loop. |
 | `ui.py` | Login, menus, CRUD forms, navigation, graph-search windows and original database errors. |
-| `database.py` | Connection handling, CRUD pages/transactions and graph queries with paginated results. |
+| `database.py` | Connection handling, CRUD pages/transactions and graph/hybrid queries with paginated results. |
 | `tables.py` | The `TABLES` dictionary with column definitions and manually written SQL for each supported table or view. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -360,6 +360,26 @@ Both searches use a shared window class for input, results, paging, refresh and 
 
 No new database object, dependency, fallback query or application-side business validation is added. The first search and all table/view CRUD entries remain available.
 
+## Hybrid search: loan requests of indirectly connected clients
+
+Choose **Grafovske pretrage > Zahtevi posredno povezanih klijenata**, enter the starting client's JMBG and click **Pretraži** or press Enter. The query follows the same fixed two-employer/intermediary graph pattern as the indirect search and script 83, then joins `ZahtevZaKredit` by the final client's `JMBG` and `Valuta` by the request's `idValute`. Directly connected final clients remain excluded by `NOT EXISTS`; recorded historical employment edges remain included.
+
+The twelve columns show the existing path names/IDs followed by request number, requested amount and currency code. Each row is a path/request pair. A final client with several requests has one row per request for each qualifying path; clients without requests have no report row. Repeated request numbers across different paths are expected, so the footer counts rows, not distinct requests. Horizontal scrolling exposes the full set of columns.
+
+Each SELECT combines graph matching and relational joins in one SQL statement. The database helper sends a count SELECT and a paginated SELECT, binding only the entered JMBG and internal paging values. Pages contain 200 rows sorted by final-client JMBG, request number and stable employer/intermediary IDs. Amounts and currency codes come from the database; the report does not aggregate or convert currencies.
+
+The shared search window preserves the same Enter/F5, applied-JMBG paging, refresh, original-error display and connection ownership rules. Its state is independent of both other graph windows and CRUD. Refresh reads current relational request values as well as graph relationships. No new database objects, dependencies, input validation, client-side model joins or write operations are introduced.
+
+## Hybrid search: average income of clients with a common employer
+
+Choose **Grafovske pretrage > Prosečna primanja povezanih klijenata**, enter the starting client's JMBG and click **Pretraži** or press Enter. The script 84 pattern `Klijent -> Poslodavac <- Klijent` finds clients with a common employer and excludes the starting client. The same SQL statement joins `PodatakOPrimanju` by the connected client's JMBG and `MesecnoPrimanje` by income ID, then calculates `COUNT(m.netoIznos)` and `ROUND(AVG(m.netoIznos), 2)` in Oracle. Recorded historical employment relationships remain included.
+
+The nine columns show the starting client, common employer and its registration number, connected client and JMBG, income ID, the income employer's registration number, count of non-NULL net amounts and their average in RSD. As in script 84, the shared employer identifies the connection; the income record can belong to another employer of that client. The separate employer numbers make that distinction visible. Each common-employer/income-ID combination is one row, so an income average can repeat under several common employers.
+
+The average covers available non-NULL monthly amounts for that income ID, without requiring three consecutive months. It is calculated from monthly rows and does not read the stored `prosecnaNetoZarada`. Existing monthly rows with all net amounts NULL produce a count of zero and a NULL average. An income record without monthly rows is omitted by the inner join. The footer counts report rows.
+
+Pages contain up to 200 rows sorted by connected-client JMBG, common-employer number and income ID. The report binds JMBG and paging values, supports Enter/F5 and preserves the same refresh/error behavior as the other searches. It has independent window state and only sends SELECT statements on the shared connection. No dependencies, schema changes or additional input validation are required.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -436,7 +456,15 @@ Updates identify the record using every part of its original primary key. Forms 
 
 39. Open **Posredne veze** and use a client with a two-employer path. Inspect the intermediary and different employers, confirm exclusion of directly connected final clients, and check multiple paths to one client. Test paging, a new JMBG, empty results and refresh after an employment change. Keep both graph windows open to check their independent results, then close/reopen one and verify the main connection remains usable.
 
+40. Open the hybrid loan-request report and enter a starting JMBG with an indirect path to a borrower. Verify the path, final client's JMBG, request number, amount and currency. Check several requests for one client, several paths to a request, exclusion of directly connected borrowers and omission of clients without requests. Test paging, refresh after a request amount change, empty results and original Oracle errors while the other windows remain usable.
+
+41. Open **Prosečna primanja povezanih klijenata** and enter a client with a common-employer connection to someone with monthly income. Compare the income ID, non-NULL net count and rounded average against that person's monthly rows. Check several income IDs and shared employers, NULL values, an income record without monthly rows, paging and refresh after changing a net amount. Keep the other graph windows and CRUD open to verify independent state and original Oracle error display.
+
 ## Verification
+
+The owner confirmed the hybrid loan-request report against Oracle. Combined income-report verification passes 123 local checks, including earlier CRUD/graph scenarios and eight income-report scenarios. It covers per-income aggregation, partial/all-NULL monthly values, decimal rounding, missing monthly records, distinct connection/income employers, stable paging, bound input, refresh, error recovery and four independent read-only windows. Local relational fixtures stand in for native GRAPH_TABLE matching; the new hybrid income SELECT still needs confirmation through the live Oracle menu.
+
+The owner confirmed native indirect graph execution against Oracle. Hybrid-request verification passes 115 local checks, including the earlier graph/CRUD scenarios and eight report scenarios. It checks final-client joins, two currencies, path/request multiplicity, direct exclusion, bound input, stable paging, relational refresh, no-request results, error recovery and independent read-only windows. The test adapter uses relational graph fixtures and does not execute Oracle's native GRAPH_TABLE engine; confirm the hybrid SELECT through the live menu.
 
 The owner confirmed common-employer graph execution against Oracle. Combined direct/indirect interface verification passes 107 local checks: the existing CRUD checks, seven common-employer scenarios and seven indirect-search scenarios. It covers fixed path roles, direct exclusion, multiple/historical paths, stable paging, bound inputs, refresh, errors, separate windows and shared connection ownership. The local adapter uses relational fixtures instead of Oracle's native GRAPH_TABLE operator; confirm native indirect execution through the live menu.
 

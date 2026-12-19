@@ -60,6 +60,70 @@ INDIRECT_CONNECTIONS_SQL = """
 """
 
 
+HYBRID_REQUESTS_SQL = """
+    SELECT g.pocetni_klijent, g.poslodavac_a, g.mb_poslodavca_a,
+           g.posrednik, g.posrednik_jmbg, g.poslodavac_b, g.mb_poslodavca_b,
+           g.povezani_klijent, g.povezani_jmbg,
+           z.brojZahteva, z.trazeniIznos, v.oznakaValute AS valuta
+      FROM GRAPH_TABLE (
+          graf_klijenata
+          MATCH (k0 IS Klijent)-[z1 IS ZAPOSLEN_KOD]->(p1 IS Poslodavac)
+                <-[z2 IS ZAPOSLEN_KOD]-(k1 IS Klijent)
+                -[z3 IS ZAPOSLEN_KOD]->(p2 IS Poslodavac)
+                <-[z4 IS ZAPOSLEN_KOD]-(k2 IS Klijent)
+          WHERE k0.JMBG = :jmbg
+            AND k1.JMBG <> k0.JMBG
+            AND k2.JMBG NOT IN (k0.JMBG, k1.JMBG)
+            AND p2.mbPoslodavca <> p1.mbPoslodavca
+          COLUMNS (
+              k0.JMBG AS pocetni_jmbg,
+              k0.ime || ' ' || k0.prezime AS pocetni_klijent,
+              p1.naziv AS poslodavac_a,
+              p1.mbPoslodavca AS mb_poslodavca_a,
+              k1.ime || ' ' || k1.prezime AS posrednik,
+              k1.JMBG AS posrednik_jmbg,
+              p2.naziv AS poslodavac_b,
+              p2.mbPoslodavca AS mb_poslodavca_b,
+              k2.ime || ' ' || k2.prezime AS povezani_klijent,
+              k2.JMBG AS povezani_jmbg
+          )
+      ) g
+      JOIN ZahtevZaKredit z ON z.JMBG = g.povezani_jmbg
+      JOIN Valuta v ON v.idValute = z.idValute
+     WHERE NOT EXISTS (
+           SELECT 1 FROM Zaposlenje a
+           JOIN Zaposlenje b ON b.mbPoslodavca = a.mbPoslodavca
+            WHERE a.JMBG = g.pocetni_jmbg AND b.JMBG = g.povezani_jmbg
+     )
+"""
+
+
+HYBRID_INCOME_SQL = """
+    SELECT g.pocetni_klijent, g.poslodavac, g.mb_poslodavca,
+           g.povezani_klijent, g.povezani_jmbg, po.idPodatkaOPrimanju,
+           po.mbPoslodavca AS mb_poslodavca_primanja,
+           COUNT(m.netoIznos) AS broj_iznosa,
+           ROUND(AVG(m.netoIznos), 2) AS prosek_evidentiranih
+      FROM GRAPH_TABLE (
+          graf_klijenata
+          MATCH (k0 IS Klijent)-[z1 IS ZAPOSLEN_KOD]->(p IS Poslodavac)
+                <-[z2 IS ZAPOSLEN_KOD]-(k1 IS Klijent)
+          WHERE k0.JMBG = :jmbg AND k1.JMBG <> k0.JMBG
+          COLUMNS (
+              k0.ime || ' ' || k0.prezime AS pocetni_klijent,
+              p.naziv AS poslodavac,
+              p.mbPoslodavca AS mb_poslodavca,
+              k1.ime || ' ' || k1.prezime AS povezani_klijent,
+              k1.JMBG AS povezani_jmbg
+          )
+      ) g
+      JOIN PodatakOPrimanju po ON po.JMBG = g.povezani_jmbg
+      JOIN MesecnoPrimanje m ON m.idPodatkaOPrimanju = po.idPodatkaOPrimanju
+     GROUP BY g.pocetni_klijent, g.povezani_jmbg, g.povezani_klijent,
+              g.mb_poslodavca, g.poslodavac, po.idPodatkaOPrimanju, po.mbPoslodavca
+"""
+
+
 def connect(user, password, dsn):
     return oracledb.connect(
         user=user, password=password, dsn=dsn, tcp_connect_timeout=5
@@ -115,6 +179,47 @@ def fetch_indirect_connections_page(connection, jmbg, page, page_size):
             INDIRECT_CONNECTIONS_SQL + """
                 ORDER BY g.povezani_jmbg, g.mb_poslodavca_a,
                          g.posrednik_jmbg, g.mb_poslodavca_b
+                OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+            """,
+            {"jmbg": jmbg, "offset_rows": page * page_size, "page_size": page_size},
+        )
+        rows = cursor.fetchall()
+    return rows, total, page, page_count
+
+
+def fetch_hybrid_requests_page(connection, jmbg, page, page_size):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT COUNT(*) FROM (" + HYBRID_REQUESTS_SQL + ")",
+            {"jmbg": jmbg},
+        )
+        total = cursor.fetchone()[0]
+        page_count = max(1, (total + page_size - 1) // page_size)
+        page = min(page, page_count - 1)
+        cursor.execute(
+            HYBRID_REQUESTS_SQL + """
+                ORDER BY g.povezani_jmbg, z.brojZahteva, g.mb_poslodavca_a,
+                         g.posrednik_jmbg, g.mb_poslodavca_b
+                OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+            """,
+            {"jmbg": jmbg, "offset_rows": page * page_size, "page_size": page_size},
+        )
+        rows = cursor.fetchall()
+    return rows, total, page, page_count
+
+
+def fetch_hybrid_income_page(connection, jmbg, page, page_size):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT COUNT(*) FROM (" + HYBRID_INCOME_SQL + ")",
+            {"jmbg": jmbg},
+        )
+        total = cursor.fetchone()[0]
+        page_count = max(1, (total + page_size - 1) // page_size)
+        page = min(page, page_count - 1)
+        cursor.execute(
+            HYBRID_INCOME_SQL + """
+                ORDER BY g.povezani_jmbg, g.mb_poslodavca, po.idPodatkaOPrimanju
                 OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
             """,
             {"jmbg": jmbg, "offset_rows": page * page_size, "page_size": page_size},

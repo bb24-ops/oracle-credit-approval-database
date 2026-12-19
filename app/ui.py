@@ -12,6 +12,8 @@ class DatabaseApp:
         self.connection = None
         self.graph_window = None
         self.indirect_graph_window = None
+        self.hybrid_requests_window = None
+        self.hybrid_income_window = None
         self.current_table = "Poslodavac"
         self.row_values = {}
         self.page = 0
@@ -108,6 +110,12 @@ class DatabaseApp:
         self.graphs_menu.add_command(
             label="Posredne veze", command=self.show_indirect_connections
         )
+        self.graphs_menu.add_command(
+            label="Zahtevi posredno povezanih klijenata", command=self.show_hybrid_requests
+        )
+        self.graphs_menu.add_command(
+            label="Prosečna primanja povezanih klijenata", command=self.show_hybrid_income
+        )
         menu.add_cascade(label="Grafovske pretrage", menu=self.graphs_menu)
         menu.add_command(label="Izlaz", command=self.close)
         self.root.configure(menu=menu)
@@ -171,6 +179,18 @@ class DatabaseApp:
             self.indirect_graph_window = IndirectConnectionSearch(self.root, self.connection)
         self.indirect_graph_window.lift()
         self.indirect_graph_window.jmbg_entry.focus_set()
+
+    def show_hybrid_requests(self):
+        if self.hybrid_requests_window is None or not self.hybrid_requests_window.winfo_exists():
+            self.hybrid_requests_window = HybridRequestSearch(self.root, self.connection)
+        self.hybrid_requests_window.lift()
+        self.hybrid_requests_window.jmbg_entry.focus_set()
+
+    def show_hybrid_income(self):
+        if self.hybrid_income_window is None or not self.hybrid_income_window.winfo_exists():
+            self.hybrid_income_window = HybridIncomeSearch(self.root, self.connection)
+        self.hybrid_income_window.lift()
+        self.hybrid_income_window.jmbg_entry.focus_set()
 
     def select_table(self, name):
         self.current_table = name
@@ -499,7 +519,7 @@ class GraphSearchWindow(tk.Toplevel):
         self.result_context.set(f"Rezultati za JMBG: {jmbg}")
         self.page_text.set(f"Strana {loaded_page + 1} od {page_count}    |    Ukupno {self.row_label}: {total}")
         self.status.set(
-            f"Prikazano {self.row_label}: {len(rows)}" if total else "Nema pronađenih veza za ovaj JMBG."
+            f"Prikazano {self.row_label}: {len(rows)}" if total else "Nema pronađenih rezultata za ovaj JMBG."
         )
         self.previous_button.state(["!disabled"] if loaded_page > 0 else ["disabled"])
         self.next_button.state(["!disabled"] if loaded_page + 1 < page_count else ["disabled"])
@@ -550,4 +570,51 @@ class IndirectConnectionSearch(GraphSearchWindow):
             ),
             fetch_page=database.fetch_indirect_connections_page,
             row_label="putanja",
+        )
+
+
+class HybridRequestSearch(GraphSearchWindow):
+    def __init__(self, parent, connection):
+        super().__init__(
+            parent, connection,
+            title="Grafovska pretraga - zahtevi za kredit",
+            heading="Zahtevi za kredit posredno povezanih klijenata",
+            columns=(
+                ("pocetni_klijent", "Početni klijent", 210),
+                ("poslodavac_a", "Prvi poslodavac", 260),
+                ("mb_poslodavca_a", "MB prvog poslodavca", 170),
+                ("posrednik", "Klijent-posrednik", 210),
+                ("posrednik_jmbg", "JMBG posrednika", 170),
+                ("poslodavac_b", "Drugi poslodavac", 260),
+                ("mb_poslodavca_b", "MB drugog poslodavca", 180),
+                ("povezani_klijent", "Povezani klijent", 210),
+                ("povezani_jmbg", "JMBG povezanog klijenta", 180),
+                ("brojZahteva", "Broj zahteva", 140),
+                ("trazeniIznos", "Traženi iznos", 180),
+                ("valuta", "Valuta", 100),
+            ),
+            fetch_page=database.fetch_hybrid_requests_page,
+            row_label="redova",
+        )
+
+
+class HybridIncomeSearch(GraphSearchWindow):
+    def __init__(self, parent, connection):
+        super().__init__(
+            parent, connection,
+            title="Grafovska pretraga - prosečna primanja",
+            heading="Prosečna primanja klijenata sa zajedničkim poslodavcem",
+            columns=(
+                ("pocetni_klijent", "Početni klijent", 210),
+                ("poslodavac", "Zajednički poslodavac", 270),
+                ("mb_poslodavca", "MB zajedničkog poslodavca", 210),
+                ("povezani_klijent", "Povezani klijent", 210),
+                ("povezani_jmbg", "JMBG povezanog klijenta", 180),
+                ("idPodatkaOPrimanju", "ID podatka o primanju", 180),
+                ("mb_poslodavca_primanja", "MB poslodavca primanja", 200),
+                ("broj_iznosa", "Broj neto iznosa", 150),
+                ("prosek_evidentiranih", "Prosečan neto iznos (RSD)", 220),
+            ),
+            fetch_page=database.fetch_hybrid_income_page,
+            row_label="redova",
         )
