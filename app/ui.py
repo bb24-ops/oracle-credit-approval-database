@@ -14,6 +14,7 @@ class DatabaseApp:
         self.indirect_graph_window = None
         self.hybrid_requests_window = None
         self.hybrid_income_window = None
+        self.collection_window = None
         self.current_table = "Poslodavac"
         self.row_values = {}
         self.page = 0
@@ -117,6 +118,11 @@ class DatabaseApp:
             label="Prosečna primanja povezanih klijenata", command=self.show_hybrid_income
         )
         menu.add_cascade(label="Grafovske pretrage", menu=self.graphs_menu)
+        self.analytics_menu = tk.Menu(menu, tearoff=False)
+        self.analytics_menu.add_command(
+            label="Planirana naplata", command=self.show_collection
+        )
+        menu.add_cascade(label="Analitička obrada", menu=self.analytics_menu)
         menu.add_command(label="Izlaz", command=self.close)
         self.root.configure(menu=menu)
 
@@ -191,6 +197,12 @@ class DatabaseApp:
             self.hybrid_income_window = HybridIncomeSearch(self.root, self.connection)
         self.hybrid_income_window.lift()
         self.hybrid_income_window.jmbg_entry.focus_set()
+
+    def show_collection(self):
+        if self.collection_window is None or not self.collection_window.winfo_exists():
+            self.collection_window = CollectionReportWindow(self.root, self.connection)
+        self.collection_window.lift()
+        self.collection_window.year_entry.focus_set()
 
     def select_table(self, name):
         self.current_table = name
@@ -618,3 +630,132 @@ class HybridIncomeSearch(GraphSearchWindow):
             fetch_page=database.fetch_hybrid_income_page,
             row_label="redova",
         )
+
+
+class CollectionReportWindow(tk.Toplevel):
+    def __init__(self, parent, connection):
+        super().__init__(parent)
+        self.connection = connection
+        self.reports = {
+            "Mesečno": {
+                "fetch_rows": database.fetch_monthly_collection,
+                "period_label": "Mesec",
+                "row_label": "meseci",
+            },
+            "Godišnje": {
+                "fetch_rows": database.fetch_yearly_collection,
+                "period_label": "Godina",
+                "row_label": "godina",
+            },
+        }
+        self.title("Analitička obrada - planirana naplata")
+        self.geometry("1120x560")
+        self.minsize(900, 420)
+        self.year = tk.StringVar(master=self, value="2027")
+        self.mode = tk.StringVar(master=self, value="Mesečno")
+        self.applied_year = None
+        self.applied_mode = None
+        self.row_values = {}
+        self.result_context = tk.StringVar(master=self, value="Izaberi godinu i način prikaza. Iznosi su u RSD.")
+        self.status = tk.StringVar(master=self, value="Unesi godinu i klikni Prikaži.")
+
+        frame = ttk.Frame(self, padding=16)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(3, weight=1)
+        ttk.Label(
+            frame, text="Planirana naplata",
+            font=("Segoe UI", 17, "bold"),
+        ).grid(row=0, column=0, sticky="w", pady=(0, 16))
+        controls = ttk.Frame(frame)
+        controls.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        ttk.Label(controls, text="Godina").pack(side="left", padx=(0, 10))
+        self.year_entry = ttk.Entry(controls, textvariable=self.year, width=14)
+        self.year_entry.pack(side="left", padx=(0, 12))
+        ttk.Label(controls, text="Prikaz:").pack(side="left", padx=(0, 6))
+        self.mode_buttons = []
+        for mode in self.reports:
+            button = ttk.Radiobutton(
+                controls, text=mode, value=mode, variable=self.mode,
+                command=self.show_results,
+            )
+            button.pack(side="left", padx=(0, 12))
+            self.mode_buttons.append(button)
+        self.show_button = ttk.Button(controls, text="Prikaži", command=self.show_results)
+        self.show_button.pack(side="left", padx=(0, 6))
+        self.refresh_button = ttk.Button(controls, text="Osveži", command=self.refresh)
+        self.refresh_button.pack(side="left")
+        ttk.Label(frame, textvariable=self.result_context).grid(row=2, column=0, sticky="w", pady=(0, 8))
+
+        columns = (
+            ("period", "Mesec", 130),
+            ("broj_rata", "Broj rata", 120),
+            ("ukupno_anuiteta", "Ukupno anuiteta (RSD)", 240),
+            ("ukupno_glavnice", "Ukupno glavnice (RSD)", 240),
+            ("ukupno_kamate", "Ukupno kamate (RSD)", 240),
+        )
+        table_frame = ttk.Frame(frame)
+        table_frame.grid(row=3, column=0, sticky="nsew")
+        table_frame.columnconfigure(0, weight=1)
+        table_frame.rowconfigure(0, weight=1)
+        self.table = ttk.Treeview(
+            table_frame, columns=[column[0] for column in columns],
+            show="headings", selectmode="browse",
+        )
+        self.table.grid(row=0, column=0, sticky="nsew")
+        for name, label, width in columns:
+            self.table.heading(name, text=label)
+            self.table.column(name, width=width, minwidth=width, anchor="w")
+        vertical = ttk.Scrollbar(table_frame, orient="vertical", command=self.table.yview)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.table.xview)
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        self.table.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        ttk.Label(frame, textvariable=self.status).grid(row=4, column=0, sticky="w", pady=(8, 0))
+        self.year_entry.bind("<Return>", self.show_results)
+        self.bind("<F5>", self.refresh)
+
+    def show_results(self, event=None):
+        return self.load_results(self.year.get(), self.mode.get())
+
+    def refresh(self, event=None):
+        if self.applied_year is None:
+            return self.show_results()
+        return self.load_results(self.applied_year, self.applied_mode)
+
+    def load_results(self, year, mode):
+        report = self.reports[mode]
+        self.show_button.state(["disabled"])
+        self.refresh_button.state(["disabled"])
+        for button in self.mode_buttons:
+            button.state(["disabled"])
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            rows = report["fetch_rows"](self.connection, year)
+        except database.Error as error:
+            self.status.set("Prikaz nije uspeo. Proveri poruku baze.")
+            messagebox.showerror("Poruka Oracle baze ili drajvera", str(error), parent=self)
+            return False
+        finally:
+            self.configure(cursor="")
+            self.show_button.state(["!disabled"])
+            self.refresh_button.state(["!disabled"])
+            for button in self.mode_buttons:
+                button.state(["!disabled"])
+
+        self.applied_year = year
+        self.applied_mode = mode
+        self.table.heading("period", text=report["period_label"])
+        for item in self.table.get_children():
+            self.table.delete(item)
+        self.row_values.clear()
+        for row in rows:
+            values = ["NULL" if value is None else str(value) for value in row]
+            item = self.table.insert("", "end", values=values)
+            self.row_values[item] = row
+        self.result_context.set(f"{mode} | Godina: {year} | Iznosi u RSD")
+        self.status.set(
+            f"Prikazano {report['row_label']}: {len(rows)}" if rows else "Nema planirane naplate za izabranu godinu."
+        )
+        return True

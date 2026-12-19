@@ -4,13 +4,15 @@ Python/Tkinter application for the existing Oracle BP3 database. It supports vie
 
 The **Grafovske pretrage** menu also provides parameterized common-employer and indirect-connection searches, plus hybrid loan-request and average-income reports using the existing `graf_klijenata` SQL property graph and relational tables. Each opens its own result window using the same Oracle connection.
 
+The **Analitička obrada > Planirana naplata** entry opens one window with **Mesečno/Godišnje** options, a shared year input and RSD amounts from the existing `naplata_av` analytic view.
+
 ## Source layout
 
 | File | Responsibility |
 | --- | --- |
 | `main.py` | Creates the main window, starts `DatabaseApp` and enters the event loop. |
-| `ui.py` | Login, menus, CRUD forms, navigation, graph-search windows and original database errors. |
-| `database.py` | Connection handling, CRUD pages/transactions and graph/hybrid queries with paginated results. |
+| `ui.py` | Login, menus, CRUD forms, navigation, graph/analytics windows and original database errors. |
+| `database.py` | Connection handling, CRUD pages/transactions, paginated graph/hybrid queries and the monthly/yearly analytic-view queries. |
 | `tables.py` | The `TABLES` dictionary with column definitions and manually written SQL for each supported table or view. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -380,6 +382,18 @@ The average covers available non-NULL monthly amounts for that income ID, withou
 
 Pages contain up to 200 rows sorted by connected-client JMBG, common-employer number and income ID. The report binds JMBG and paging values, supports Enter/F5 and preserves the same refresh/error behavior as the other searches. It has independent window state and only sends SELECT statements on the shared connection. No dependencies, schema changes or additional input validation are required.
 
+## Analytic processing: planned collection
+
+Choose **Analitička obrada > Planirana naplata**. The single report window has a year input (initially 2027) and **Mesečno/Godišnje** radio buttons. **Prikaži/Enter** displays the selected year and mode. Clicking either mode also runs that report immediately using the entered year. Opening the window itself does not run a query.
+
+**Mesečno** uses the first SELECT from script 89, reading `naplata_av HIERARCHIES (naplata_vreme_h)` at level `MESEC`. It displays the month, installment count, total annuities, principal and interest. **Godišnje** uses the second SELECT at level `GODINA`, displaying one annual row with those four aggregates. The first column's heading changes from **Mesec** to **Godina** after a successful query. The application does not sum monthly rows to calculate the yearly result.
+
+Both existing queries bind the raw year through `TO_NUMBER(:godina)`, keep `broj_rata > 0` and order by the hierarchy's member name. Aggregates are provided by Oracle. The existing RSD-only, latest-plan selection and exclusion of period-zero credit disbursements remain defined in the source view. These amounts describe planned collection rather than actual payments. No database objects, SQL migrations or dependencies are added.
+
+**Osveži/F5** reloads the last successfully displayed year and mode. The context line identifies the mode and year belonging to the displayed rows. A failed mode switch or year conversion preserves the previous rows, period heading and context, leaves the requested input available, and shows the original database/driver error. A successful empty result clears the table. There is no application-side year validation.
+
+Reopening the menu focuses the same window with its current selection and results. Closing it leaves the shared connection, graph windows and CRUD intact; reopening creates a fresh monthly view with year 2027. The report sends one SELECT per display/refresh, without commit/rollback calls. The main window continues to own the connection lifetime.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -460,7 +474,13 @@ Updates identify the record using every part of its original primary key. Forms 
 
 41. Open **Prosečna primanja povezanih klijenata** and enter a client with a common-employer connection to someone with monthly income. Compare the income ID, non-NULL net count and rounded average against that person's monthly rows. Check several income IDs and shared employers, NULL values, an income record without monthly rows, paging and refresh after changing a net amount. Keep the other graph windows and CRUD open to verify independent state and original Oracle error display.
 
+42. Open **Analitička obrada > Planirana naplata** and show 2027 in **Mesečno** mode. Compare the five columns and monthly values with the first SELECT in script 89. Click **Godišnje**, confirm that the same window now shows one annual row with a **Godina** heading, and compare it with the second SELECT and the sum of the monthly values. Switch back to **Mesečno**.
+
+43. Test another year, no-data results, NULL display, nonnumeric input, Enter/F5 and refresh after a source-data change in both modes. A failed mode switch must retain the earlier data, heading and context while showing the original error. Verify that reopening the menu focuses the same report and that closing/reopening it preserves the shared connection and all graph/CRUD state.
+
 ## Verification
+
+The owner confirmed both separate monthly/yearly reports against Oracle. The combined report passes 131 local checks, including earlier CRUD/graph scenarios and eight unified-report scenarios. It verifies one menu/window, automatic query and heading changes, correct monthly/yearly result sets, bound year conversion, refresh of the applied mode/year, recovery from a failed mode switch, NULL/empty results, and connection/state isolation. The earlier two-window analytics scenarios are superseded by this combined-window verification. Local hierarchy-result fixtures replace native Oracle analytics during the checks; confirm the combined interface through the live menu.
 
 The owner confirmed the hybrid loan-request report against Oracle. Combined income-report verification passes 123 local checks, including earlier CRUD/graph scenarios and eight income-report scenarios. It covers per-income aggregation, partial/all-NULL monthly values, decimal rounding, missing monthly records, distinct connection/income employers, stable paging, bound input, refresh, error recovery and four independent read-only windows. Local relational fixtures stand in for native GRAPH_TABLE matching; the new hybrid income SELECT still needs confirmation through the live Oracle menu.
 

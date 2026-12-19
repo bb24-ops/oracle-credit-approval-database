@@ -124,6 +124,28 @@ HYBRID_INCOME_SQL = """
 """
 
 
+MONTHLY_COLLECTION_SQL = """
+    SELECT naplata_vreme_h.member_name AS mesec,
+           broj_rata, ukupno_anuiteta, ukupno_glavnice, ukupno_kamate
+      FROM naplata_av HIERARCHIES (naplata_vreme_h)
+     WHERE naplata_vreme_h.level_name = 'MESEC'
+       AND naplata_vreme_h.godina = TO_NUMBER(:godina)
+       AND broj_rata > 0
+     ORDER BY naplata_vreme_h.member_name
+"""
+
+
+YEARLY_COLLECTION_SQL = """
+    SELECT naplata_vreme_h.member_name AS godina,
+           broj_rata, ukupno_anuiteta, ukupno_glavnice, ukupno_kamate
+      FROM naplata_av HIERARCHIES (naplata_vreme_h)
+     WHERE naplata_vreme_h.level_name = 'GODINA'
+       AND naplata_vreme_h.godina = TO_NUMBER(:godina)
+       AND broj_rata > 0
+     ORDER BY naplata_vreme_h.member_name
+"""
+
+
 def connect(user, password, dsn):
     return oracledb.connect(
         user=user, password=password, dsn=dsn, tcp_connect_timeout=5
@@ -226,6 +248,18 @@ def fetch_hybrid_income_page(connection, jmbg, page, page_size):
         )
         rows = cursor.fetchall()
     return rows, total, page, page_count
+
+
+def fetch_monthly_collection(connection, year):
+    with connection.cursor() as cursor:
+        cursor.execute(MONTHLY_COLLECTION_SQL, {"godina": year})
+        return cursor.fetchall()
+
+
+def fetch_yearly_collection(connection, year):
+    with connection.cursor() as cursor:
+        cursor.execute(YEARLY_COLLECTION_SQL, {"godina": year})
+        return cursor.fetchall()
 
 
 def execute_change(connection, sql, parameters):
