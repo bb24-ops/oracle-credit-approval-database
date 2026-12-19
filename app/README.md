@@ -2,14 +2,16 @@
 
 Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places, municipalities, repayment term ranges, loan amount ranges and general loan information profiles. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
 
+The **Grafovske pretrage** menu also provides parameterized common-employer and indirect-connection searches against the existing `graf_klijenata` SQL property graph. Each opens its own result window using the same Oracle connection.
+
 ## Source layout
 
 | File | Responsibility |
 | --- | --- |
 | `main.py` | Creates the main window, starts `DatabaseApp` and enters the event loop. |
-| `ui.py` | Login screen, menu, table display, forms, navigation and original database error messages. |
-| `database.py` | Opens/closes the connection, fetches pages, executes SQL and provides commit/rollback operations. |
-| `tables.py` | The `TABLES` dictionary with column definitions and manually written SQL for each supported table. |
+| `ui.py` | Login, menus, CRUD forms, navigation, graph-search windows and original database errors. |
+| `database.py` | Connection handling, CRUD pages/transactions and graph queries with paginated results. |
+| `tables.py` | The `TABLES` dictionary with column definitions and manually written SQL for each supported table or view. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
 The four application modules must remain together in the `app` directory. The UI requests database operations and displays their results; database helpers do not create windows or dialogs. On a write error, the UI requests rollback through the database module and displays the original message.
@@ -338,6 +340,26 @@ For a new client, enter a JMBG unused in the vertical fragments, both names, a b
 
 The application sends a single statement to the view and commits the transaction, including trigger work. A failure rolls it back and preserves rejected save input, so a failed detail write must not leave partial basic changes. No package flags, client-side business checks or manual writes to the fragments are added. The original `Klijent` and `Klijent_V_Pre` remain independent. Only matching basic/detail rows appear in the inner-join view. The existing 200-row paging and original database error display apply. For the Oracle mechanism, see [DML triggers](https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/dml-triggers.html).
 
+## Graph search: common employer
+
+Choose **Grafovske pretrage > Zajednički poslodavac**, enter the starting client's JMBG and click **Pretraži** or press Enter in the input. The existing `graf_klijenata` graph from script 81 and its read privileges must already be available. The database helper uses `GRAPH_TABLE` with the pattern `Klijent -> Poslodavac <- Klijent`, excludes the starting client and binds the entered text as `:jmbg`. No graph library, ORM, relational-query fallback, new database object or input-format validation is added. Oracle supports bind variables in graph WHERE clauses; see the [SQL graph examples](https://docs.oracle.com/en/database/oracle/property-graph/23.3/spgdg/examples-sql-property-graph-queries.html).
+
+The read-only window shows the starting client's name, shared employer, employer registration number, connected client's name and connected JMBG. It uses all recorded employment edges, as in script 82, including ended employment relationships. Each client/employer match is one row: a connected client with two shared employers has two rows, so the footer counts connections rather than distinct clients.
+
+Results use 200-row pages ordered by connected JMBG and employer number. **Prethodna/Sledeća** and **Osveži/F5** use the last successfully applied JMBG; editing the input starts a new search only after **Pretraži/Enter**. Refresh reads current database relationships. Blank, unknown or unmatched values return an empty result if Oracle accepts the query. On a database error, the original message is shown and the previous successful results and their JMBG caption remain available; the typed input is preserved.
+
+Opening the search keeps the active CRUD table, page and selection in the main window. Reopening the menu focuses its existing window; closing the search leaves the shared database connection open. The graph query executes only SELECT statements and performs no commit/rollback or data changes. The main window still owns the connection lifetime.
+
+## Graph search: indirect connections
+
+Choose **Grafovske pretrage > Posredne veze**, enter a starting JMBG and click **Pretraži** or press Enter. The query follows the script 82 pattern `client -> first employer <- intermediary -> second employer <- connected client` using four `ZAPOSLEN_KOD` edges in `GRAPH_TABLE`. Its JMBG is bound as `:jmbg`. The three clients must differ, the employers must differ, and the existing `NOT EXISTS` condition removes final clients that already share any employer with the starting client. Recorded historical employment relationships remain included.
+
+The window shows the starting client, both employer names/registration numbers, the intermediary's name/JMBG and the connected client's name/JMBG. Each distinct path is a row, including paths to the same client through different intermediaries or companies. The footer therefore counts paths. Pages contain up to 200 rows, sorted by connected JMBG, first employer ID, intermediary JMBG and second employer ID so equal display names do not make paging ambiguous.
+
+Both searches use a shared window class for input, results, paging, refresh and original database errors, with query-specific columns and SQL helpers. Each search keeps its own applied JMBG, results and page. Editing input does not change an existing page until **Pretraži/Enter**; **Osveži/F5** reloads the last successful search and clamps the page if results shrink. A failed query preserves previous results and typed input. These read-only searches send SELECT statements and share the main connection without committing or rolling back data.
+
+No new database object, dependency, fallback query or application-side business validation is added. The first search and all table/view CRUD entries remain available.
+
 ## Operations
 
 - **Dodaj:** opens an empty form for the selected table.
@@ -410,7 +432,15 @@ Updates identify the record using every part of its original primary key. Forms 
 
 37. Add a full client through `Klijent_V_Pun`, then inspect both fragments. Edit first/surname and detail attributes together. Attempt a JMBG change and verify the existing trigger error. Try a nonexistent place on insert/update and confirm that neither fragment retains a partial change. Test duplicate/required/length/date/number errors, delete a full client and confirm that both fragment rows disappear. Compare the original and comparison clients before/after, and verify paging and zero-row updates after a concurrent deletion.
 
+38. Open the graph search and enter a client with employment records, for example the JMBG used in script 82. Confirm its shared-employer connections and exclusion of itself. Check different input values, a client with multiple shared employers, empty results, Enter/refresh/paging and current-data refresh after an employment change. Confirm that CRUD continues in the main window and that closing the graph window keeps the connection open. Missing graph objects or read privileges should produce Oracle's original error.
+
+39. Open **Posredne veze** and use a client with a two-employer path. Inspect the intermediary and different employers, confirm exclusion of directly connected final clients, and check multiple paths to one client. Test paging, a new JMBG, empty results and refresh after an employment change. Keep both graph windows open to check their independent results, then close/reopen one and verify the main connection remains usable.
+
 ## Verification
+
+The owner confirmed common-employer graph execution against Oracle. Combined direct/indirect interface verification passes 107 local checks: the existing CRUD checks, seven common-employer scenarios and seven indirect-search scenarios. It covers fixed path roles, direct exclusion, multiple/historical paths, stable paging, bound inputs, refresh, errors, separate windows and shared connection ownership. The local adapter uses relational fixtures instead of Oracle's native GRAPH_TABLE operator; confirm native indirect execution through the live menu.
+
+The owner confirmed full-client-view CRUD against Oracle. Common-employer search verification passes 100 local checks, including seven graph interface scenarios and the existing CRUD suite. These check native GRAPH_TABLE SQL and bindings, local relationship results, paging, empty/quoted inputs, error recovery, refresh, main-window isolation and shared-connection ownership. The local adapter substitutes relational fixtures for the GRAPH_TABLE operator, so it does not execute or verify Oracle's native property graph engine. Confirm that final query through the live menu.
 
 The owner confirmed detail-fragment CRUD against Oracle. Full-view verification checks SQL directed only to the view and local INSTEAD OF trigger equivalents for paired insert, split update, protected JMBG, ordered delete, second-write failure and transaction rollback. The local adapter reports matched view rows because SQLite's own DML row counts differ; production row counts still come directly from python-oracledb. Actual Oracle triggers, error codes and row counts must be confirmed through the live menu.
 

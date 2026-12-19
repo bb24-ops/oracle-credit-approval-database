@@ -10,6 +10,8 @@ class DatabaseApp:
     def __init__(self, root):
         self.root = root
         self.connection = None
+        self.graph_window = None
+        self.indirect_graph_window = None
         self.current_table = "Poslodavac"
         self.row_values = {}
         self.page = 0
@@ -99,6 +101,14 @@ class DatabaseApp:
                 label=name, command=lambda name=name: self.select_table(name)
             )
         menu.add_cascade(label="Tabele", menu=self.tables_menu)
+        self.graphs_menu = tk.Menu(menu, tearoff=False)
+        self.graphs_menu.add_command(
+            label="Zajednički poslodavac", command=self.show_common_employers
+        )
+        self.graphs_menu.add_command(
+            label="Posredne veze", command=self.show_indirect_connections
+        )
+        menu.add_cascade(label="Grafovske pretrage", menu=self.graphs_menu)
         menu.add_command(label="Izlaz", command=self.close)
         self.root.configure(menu=menu)
 
@@ -149,6 +159,18 @@ class DatabaseApp:
         ).grid(row=3, column=0, sticky="w", pady=(12, 4))
         ttk.Label(frame, textvariable=self.status).grid(row=4, column=0, sticky="w")
         self.root.bind("<F5>", self.refresh)
+
+    def show_common_employers(self):
+        if self.graph_window is None or not self.graph_window.winfo_exists():
+            self.graph_window = CommonEmployerSearch(self.root, self.connection)
+        self.graph_window.lift()
+        self.graph_window.jmbg_entry.focus_set()
+
+    def show_indirect_connections(self):
+        if self.indirect_graph_window is None or not self.indirect_graph_window.winfo_exists():
+            self.indirect_graph_window = IndirectConnectionSearch(self.root, self.connection)
+        self.indirect_graph_window.lift()
+        self.indirect_graph_window.jmbg_entry.focus_set()
 
     def select_table(self, name):
         self.current_table = name
@@ -361,3 +383,171 @@ class DatabaseApp:
             self.show_error(error)
         finally:
             self.root.destroy()
+
+
+class GraphSearchWindow(tk.Toplevel):
+    def __init__(self, parent, connection, *, title, heading, columns, fetch_page, row_label="veza"):
+        super().__init__(parent)
+        self.connection = connection
+        self.fetch_page = fetch_page
+        self.row_label = row_label
+        self.title(title)
+        self.geometry("1180x620")
+        self.minsize(900, 420)
+        self.jmbg = tk.StringVar(master=self)
+        self.result_context = tk.StringVar(master=self, value="Unesi JMBG i pokreni pretragu.")
+        self.page_text = tk.StringVar(master=self)
+        self.status = tk.StringVar(master=self)
+        self.applied_jmbg = None
+        self.page = 0
+        self.page_size = 200
+        self.page_count = 1
+        self.total_rows = 0
+        self.row_values = {}
+
+        frame = ttk.Frame(self, padding=16)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(3, weight=1)
+        ttk.Label(
+            frame, text=heading,
+            font=("Segoe UI", 17, "bold"),
+        ).grid(row=0, column=0, sticky="w", pady=(0, 16))
+        controls = ttk.Frame(frame)
+        controls.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        ttk.Label(controls, text="JMBG početnog klijenta").pack(side="left", padx=(0, 10))
+        self.jmbg_entry = ttk.Entry(controls, textvariable=self.jmbg, width=24)
+        self.jmbg_entry.pack(side="left", padx=(0, 12))
+        self.search_button = ttk.Button(controls, text="Pretraži", command=self.search)
+        self.search_button.pack(side="left", padx=(0, 6))
+        self.refresh_button = ttk.Button(controls, text="Osveži", command=self.refresh)
+        self.refresh_button.pack(side="left")
+        ttk.Label(frame, textvariable=self.result_context).grid(row=2, column=0, sticky="w", pady=(0, 8))
+
+        table_frame = ttk.Frame(frame)
+        table_frame.grid(row=3, column=0, sticky="nsew")
+        table_frame.columnconfigure(0, weight=1)
+        table_frame.rowconfigure(0, weight=1)
+        self.table = ttk.Treeview(
+            table_frame, columns=[column[0] for column in columns],
+            show="headings", selectmode="browse",
+        )
+        self.table.grid(row=0, column=0, sticky="nsew")
+        for name, label, width in columns:
+            self.table.heading(name, text=label)
+            self.table.column(name, width=width, minwidth=width, anchor="w")
+        vertical = ttk.Scrollbar(table_frame, orient="vertical", command=self.table.yview)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.table.xview)
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        self.table.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+
+        pager = ttk.Frame(frame)
+        pager.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        self.previous_button = ttk.Button(pager, text="Prethodna", command=self.previous_page)
+        self.previous_button.pack(side="left")
+        ttk.Label(pager, textvariable=self.page_text).pack(side="left", padx=14)
+        self.next_button = ttk.Button(pager, text="Sledeća", command=self.next_page)
+        self.next_button.pack(side="left")
+        self.previous_button.state(["disabled"])
+        self.next_button.state(["disabled"])
+        ttk.Label(frame, textvariable=self.status).grid(row=5, column=0, sticky="w", pady=(8, 0))
+        self.jmbg_entry.bind("<Return>", self.search)
+        self.bind("<F5>", self.refresh)
+
+    def search(self, event=None):
+        return self.load_page(self.jmbg.get(), 0)
+
+    def refresh(self, event=None):
+        if self.applied_jmbg is None:
+            return self.search()
+        return self.load_page(self.applied_jmbg, self.page)
+
+    def load_page(self, jmbg, page):
+        self.search_button.state(["disabled"])
+        self.refresh_button.state(["disabled"])
+        self.previous_button.state(["disabled"])
+        self.next_button.state(["disabled"])
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            rows, total, loaded_page, page_count = self.fetch_page(
+                self.connection, jmbg, page, self.page_size
+            )
+        except database.Error as error:
+            self.status.set("Pretraga nije uspela. Proveri poruku baze.")
+            messagebox.showerror("Poruka Oracle baze ili drajvera", str(error), parent=self)
+            return False
+        finally:
+            self.configure(cursor="")
+            self.search_button.state(["!disabled"])
+            self.refresh_button.state(["!disabled"])
+            self.previous_button.state(["!disabled"] if self.page > 0 else ["disabled"])
+            self.next_button.state(["!disabled"] if self.page + 1 < self.page_count else ["disabled"])
+
+        self.applied_jmbg = jmbg
+        self.page = loaded_page
+        self.page_count = page_count
+        self.total_rows = total
+        for item in self.table.get_children():
+            self.table.delete(item)
+        self.row_values.clear()
+        for row in rows:
+            values = ["NULL" if value is None else str(value) for value in row]
+            item = self.table.insert("", "end", values=values)
+            self.row_values[item] = row
+        self.result_context.set(f"Rezultati za JMBG: {jmbg}")
+        self.page_text.set(f"Strana {loaded_page + 1} od {page_count}    |    Ukupno {self.row_label}: {total}")
+        self.status.set(
+            f"Prikazano {self.row_label}: {len(rows)}" if total else "Nema pronađenih veza za ovaj JMBG."
+        )
+        self.previous_button.state(["!disabled"] if loaded_page > 0 else ["disabled"])
+        self.next_button.state(["!disabled"] if loaded_page + 1 < page_count else ["disabled"])
+        return True
+
+    def previous_page(self):
+        if self.applied_jmbg is not None and self.page > 0:
+            self.load_page(self.applied_jmbg, self.page - 1)
+
+    def next_page(self):
+        if self.applied_jmbg is not None and self.page + 1 < self.page_count:
+            self.load_page(self.applied_jmbg, self.page + 1)
+
+
+class CommonEmployerSearch(GraphSearchWindow):
+    def __init__(self, parent, connection):
+        super().__init__(
+            parent, connection,
+            title="Grafovska pretraga - zajednički poslodavac",
+            heading="Klijenti sa zajedničkim poslodavcem",
+            columns=(
+                ("pocetni_klijent", "Početni klijent", 220),
+                ("poslodavac", "Zajednički poslodavac", 300),
+                ("mb_poslodavca", "MB poslodavca", 135),
+                ("povezani_klijent", "Povezani klijent", 220),
+                ("povezani_jmbg", "JMBG povezanog klijenta", 180),
+            ),
+            fetch_page=database.fetch_common_employers_page,
+        )
+
+
+class IndirectConnectionSearch(GraphSearchWindow):
+    def __init__(self, parent, connection):
+        super().__init__(
+            parent, connection,
+            title="Grafovska pretraga - posredne veze",
+            heading="Posredne veze preko dva poslodavca",
+            columns=(
+                ("pocetni_klijent", "Početni klijent", 210),
+                ("poslodavac_a", "Prvi poslodavac", 260),
+                ("mb_poslodavca_a", "MB prvog poslodavca", 170),
+                ("posrednik", "Klijent-posrednik", 210),
+                ("posrednik_jmbg", "JMBG posrednika", 170),
+                ("poslodavac_b", "Drugi poslodavac", 260),
+                ("mb_poslodavca_b", "MB drugog poslodavca", 180),
+                ("povezani_klijent", "Povezani klijent", 210),
+                ("povezani_jmbg", "JMBG povezanog klijenta", 180),
+            ),
+            fetch_page=database.fetch_indirect_connections_page,
+            row_label="putanja",
+        )
