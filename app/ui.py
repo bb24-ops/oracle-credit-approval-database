@@ -15,6 +15,8 @@ class DatabaseApp:
         self.hybrid_requests_window = None
         self.hybrid_income_window = None
         self.collection_window = None
+        self.averages_procedure_window = None
+        self.latest_income_procedure_window = None
         self.current_table = "Poslodavac"
         self.row_values = {}
         self.page = 0
@@ -104,6 +106,14 @@ class DatabaseApp:
                 label=name, command=lambda name=name: self.select_table(name)
             )
         menu.add_cascade(label="Tabele", menu=self.tables_menu)
+        self.procedures_menu = tk.Menu(menu, tearoff=False)
+        self.procedures_menu.add_command(
+            label="Osveži proseke primanja", command=self.show_averages_procedure
+        )
+        self.procedures_menu.add_command(
+            label="Osveži poslednje primanje", command=self.show_latest_income_procedure
+        )
+        menu.add_cascade(label="Procedure", menu=self.procedures_menu)
         self.graphs_menu = tk.Menu(menu, tearoff=False)
         self.graphs_menu.add_command(
             label="Zajednički poslodavac", command=self.show_common_employers
@@ -203,6 +213,18 @@ class DatabaseApp:
             self.collection_window = CollectionReportWindow(self.root, self.connection)
         self.collection_window.lift()
         self.collection_window.year_entry.focus_set()
+
+    def show_averages_procedure(self):
+        if self.averages_procedure_window is None or not self.averages_procedure_window.winfo_exists():
+            self.averages_procedure_window = IncomeAveragesProcedureWindow(self.root, self.connection)
+        self.averages_procedure_window.lift()
+        self.averages_procedure_window.income_id_entry.focus_set()
+
+    def show_latest_income_procedure(self):
+        if self.latest_income_procedure_window is None or not self.latest_income_procedure_window.winfo_exists():
+            self.latest_income_procedure_window = LatestIncomeProcedureWindow(self.root, self.connection)
+        self.latest_income_procedure_window.lift()
+        self.latest_income_procedure_window.income_id_entry.focus_set()
 
     def select_table(self, name):
         self.current_table = name
@@ -905,6 +927,105 @@ class DatabaseApp:
             self.show_error(error)
         finally:
             self.root.destroy()
+
+
+class IncomeProcedureWindow(tk.Toplevel):
+    def __init__(self, parent, connection, *, procedure_name, heading, explanation, columns, execute):
+        super().__init__(parent)
+        self.connection = connection
+        self.execute = execute
+        self.title(f"Procedure - {procedure_name}")
+        self.geometry("760x330")
+        self.minsize(700, 310)
+        self.income_id = tk.StringVar(master=self)
+        self.result_context = tk.StringVar(master=self, value="Procedura još nije pokrenuta.")
+        self.status = tk.StringVar(master=self, value="Unesi ID i klikni Pokreni.")
+
+        frame = ttk.Frame(self, padding=16)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(0, weight=1)
+        ttk.Label(
+            frame, text=heading, font=("Segoe UI", 17, "bold")
+        ).grid(row=0, column=0, sticky="w", pady=(0, 16))
+        controls = ttk.Frame(frame)
+        controls.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        ttk.Label(controls, text="ID podatka o primanju").pack(side="left", padx=(0, 10))
+        self.income_id_entry = ttk.Entry(controls, textvariable=self.income_id, width=22)
+        self.income_id_entry.pack(side="left", padx=(0, 12))
+        self.run_button = ttk.Button(controls, text="Pokreni", command=self.run)
+        self.run_button.pack(side="left")
+        ttk.Label(
+            frame, text=explanation,
+            wraplength=710,
+        ).grid(row=2, column=0, sticky="w", pady=(0, 12))
+        ttk.Label(frame, textvariable=self.result_context).grid(row=3, column=0, sticky="w", pady=(0, 8))
+        self.table = ttk.Treeview(
+            frame, columns=[name for name,label,width in columns], show="headings", height=1
+        )
+        self.table.grid(row=4, column=0, sticky="ew")
+        for name, label, width in columns:
+            self.table.heading(name, text=label)
+            self.table.column(name, width=width, minwidth=width, anchor="w")
+        ttk.Label(frame, textvariable=self.status, wraplength=710).grid(
+            row=5, column=0, sticky="w", pady=(12, 0)
+        )
+        self.income_id_entry.bind("<Return>", self.run)
+
+    def run(self, event=None):
+        self.run_button.state(["disabled"])
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            row = self.execute(self.connection, self.income_id.get())
+        except database.Error as error:
+            try:
+                database.rollback(self.connection)
+            except database.Error as rollback_error:
+                messagebox.showerror("Poruka Oracle baze ili drajvera", str(rollback_error), parent=self)
+            self.status.set("Poziv nije uspeo. Prethodno prikazani rezultat nije promenjen.")
+            messagebox.showerror("Poruka Oracle baze ili drajvera", str(error), parent=self)
+            return False
+        finally:
+            self.configure(cursor="")
+            self.run_button.state(["!disabled"])
+
+        for item in self.table.get_children():
+            self.table.delete(item)
+        self.table.insert("", "end", values=["NULL" if value is None else str(value) for value in row])
+        self.result_context.set(f"Sačuvani rezultat za ID: {row[0]}.")
+        self.status.set("Procedura je uspešno izvršena i promene su sačuvane u bazi.")
+        return True
+
+
+class IncomeAveragesProcedureWindow(IncomeProcedureWindow):
+    def __init__(self, parent, connection):
+        super().__init__(
+            parent, connection,
+            procedure_name="osvezi_proseke_primanja",
+            heading="Osveži proseke primanja",
+            explanation="Prosek računa baza za tri potpuna, uzastopna meseca. Ako uslovi nisu ispunjeni, rezultat je NULL.",
+            columns=(
+                ("idPodatkaOPrimanju", "ID podatka o primanju", 180),
+                ("prosecnaBrutoZarada", "Prosečna bruto zarada", 240),
+                ("prosecnaNetoZarada", "Prosečna neto zarada", 240),
+            ),
+            execute=database.refresh_income_averages,
+        )
+
+
+class LatestIncomeProcedureWindow(IncomeProcedureWindow):
+    def __init__(self, parent, connection):
+        super().__init__(
+            parent, connection,
+            procedure_name="osvezi_poslednje_primanje",
+            heading="Osveži poslednje primanje",
+            explanation="Najnoviji period određuje baza prema godini i mesecu. Ako nema primanja ili je poslednji neto iznos NULL, rezultat je NULL.",
+            columns=(
+                ("idPodatkaOPrimanju", "ID podatka o primanju", 180),
+                ("poslednjiNetoIznos", "Poslednji neto iznos", 480),
+            ),
+            execute=database.refresh_latest_income,
+        )
 
 
 class GraphSearchWindow(tk.Toplevel):

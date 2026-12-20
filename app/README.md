@@ -6,6 +6,10 @@ The **Grafovske pretrage** menu also provides parameterized common-employer and 
 
 The **Analitička obrada > Planirana naplata** entry opens one window with **Mesečno/Godišnje/TOP 3 meseca** options, a shared year input and RSD amounts from the existing `naplata_av` analytic view.
 
+The **Procedure > Osveži proseke primanja** entry calls the existing `osvezi_proseke_primanja` procedure for a manually entered income ID and displays its stored gross/net averages.
+
+The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_primanje` for a manually entered income ID and displays its stored latest net amount. Both procedure windows are independent and share the same connection.
+
 ## Source layout
 
 | File | Responsibility |
@@ -126,6 +130,24 @@ The table display fetches 200 rows per page. The menus target the original table
 
 The original `Klijent`, the comparison table and the vertical data remain independent. Place and gender suggestions are available in the original, comparison, detail and full-view forms.
 
+## Procedure: refresh income averages
+
+Choose **Procedure > Osveži proseke primanja**, enter an existing `idPodatkaOPrimanju`, then click **Pokreni** or press Enter in the input field. Input remains unrestricted: empty, nonnumeric and nonexistent IDs are sent to Oracle, which returns its original error. No category, monthly-row count or amount is validated in Python.
+
+The database helper executes `BEGIN osvezi_proseke_primanja(TO_NUMBER(:idPodatkaOPrimanju)); END;` using a bind parameter. It reads the two stored averages and commits before displaying success. If calling the procedure, reading its result or committing fails, the window requests rollback and shows the original database message. Its input and any previous successful result remain visible, with separate result/status labels indicating which result is shown.
+
+The existing procedure controls the calculation: exactly three complete, consecutive months produce the gross/net averages; otherwise the stored values and display are NULL. Python does not reproduce the calculation or set package flags. This update creates no database objects and adds no dependencies. The procedure from script 44 must already exist in the connected schema.
+
+Reopening the menu focuses the same window without rerunning the procedure. Closing it leaves the shared Oracle connection and other windows open; reopening creates a fresh input/result window. Refresh the main income table with **Osveži** or F5 to reload its values after a successful procedure call.
+
+## Procedure: refresh latest net income
+
+Choose **Procedure > Osveži poslednje primanje**, enter an `idPodatkaOPrimanju`, then click **Pokreni** or press Enter. The application calls `BEGIN osvezi_poslednje_primanje(TO_NUMBER(:idPodatkaOPrimanju)); END;` with the input bound unchanged, reads `poslednjiNetoIznos` and commits before displaying success. Calling, result-reading or commit errors trigger rollback and preserve the typed ID and previous successful result while displaying the original database message.
+
+The existing procedure selects the latest recorded year/month, rather than the largest net amount. No monthly records produces NULL; a NULL net amount in the newest record also remains NULL instead of falling back to an older amount. Python does not search monthly records, calculate a replacement result, modify averages or set package flags. The existing procedure from script 48 must already be present; no new Oracle objects are created.
+
+Each procedure has its own singleton window with separate input and results. Opening a menu entry does not run it automatically. Closing/reopening one procedure does not close the connection or change the other procedure's window. Refresh the main income table to reload its stored values after a call.
+
 ## Graph searches
 
 The **Grafovske pretrage** menu uses the existing `graf_klijenata` SQL property graph:
@@ -153,9 +175,13 @@ The underlying source covers RSD loans, excludes period zero and selects the lat
 6. Attempt to edit a protected copied name or derived income value without changing its source reference. Show the original database guard error; change the source data to demonstrate the trigger-maintained value instead.
 7. Add/edit/delete a client through `Klijent_V_Pun`, verifying both fragments and rollback when the second write fails.
 8. Run the graph/hybrid reports and each planned-collection mode from their menus.
+9. Run **Procedure > Osveži proseke primanja** for an income record with three complete consecutive months, then verify the displayed/stored averages. Repeat with an incomplete set to show NULL, and with an empty/nonnumeric/nonexistent ID to show the original error and retained input. The successful call saves its changes; no SQL script needs rerunning.
+10. Run **Procedure > Osveži poslednje primanje** for a record whose newest monthly net amount is smaller than an older one and verify that the newest amount is used. Test no monthly rows and a NULL newest amount. Check empty/nonnumeric/nonexistent IDs, retained input/results after failure, and independence from the averages window.
 
 ## Local verification
 
 The current free-input suite uses real Tkinter widgets and local SQL fixtures. It covers every field in all 32 table/view forms on insert and edit, arbitrary typed strings, original-key bindings, retained error input, named selection followed by manual IDs, payment-field independence, explicit interest input, and manual entry when lookups fail. The accompanying CRUD/graph/analytics regression checks continue to run.
 
 These tests simulate selected Oracle trigger-facing behavior and do not connect to the live Oracle instance. Confirm native constraints, trigger/procedure execution, graph queries, analytic views and partition routing with the existing BP3_NOVI database. The app still uses the same four modules and adds no dependencies or SQL migration.
+
+The combined two-procedure/free-input/report suite passes 154 local checks. Procedure checks cover both real menu/windows, raw bound IDs, stored-result display, original errors and retained input, NULL results, commit/read failures with rollback, repeat calls, singleton/reopen behavior and independence from each other and the main table state. The latest-income checks include crossing a year boundary, an older larger amount, a NULL newest amount and no monthly rows. Test-only adapters simulate the procedures; native Oracle PL/SQL execution must still be verified in the running application.

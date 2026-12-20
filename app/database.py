@@ -383,6 +383,46 @@ def fetch_general_information_lookups(connection):
     }
 
 
+def refresh_income_averages(connection, income_id):
+    parameters = {"idPodatkaOPrimanju": income_id}
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "BEGIN osvezi_proseke_primanja(TO_NUMBER(:idPodatkaOPrimanju)); END;",
+            parameters,
+        )
+        cursor.execute(
+            """
+            SELECT idPodatkaOPrimanju, prosecnaBrutoZarada, prosecnaNetoZarada
+              FROM PodatakOPrimanju
+             WHERE idPodatkaOPrimanju = TO_NUMBER(:idPodatkaOPrimanju)
+            """,
+            parameters,
+        )
+        row = cursor.fetchone()
+    connection.commit()
+    return row
+
+
+def refresh_latest_income(connection, income_id):
+    parameters = {"idPodatkaOPrimanju": income_id}
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "BEGIN osvezi_poslednje_primanje(TO_NUMBER(:idPodatkaOPrimanju)); END;",
+            parameters,
+        )
+        cursor.execute(
+            """
+            SELECT idPodatkaOPrimanju, poslednjiNetoIznos
+              FROM PodatakOPrimanju
+             WHERE idPodatkaOPrimanju = TO_NUMBER(:idPodatkaOPrimanju)
+            """,
+            parameters,
+        )
+        row = cursor.fetchone()
+    connection.commit()
+    return row
+
+
 def execute_change(connection, sql, parameters):
     with connection.cursor() as cursor:
         cursor.execute(sql, parameters)
