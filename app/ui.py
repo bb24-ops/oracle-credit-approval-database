@@ -299,6 +299,9 @@ class DatabaseApp:
         places = []
         employers = []
         banks = []
+        request_lookups = {}
+        decision_lookups = {}
+        contract_lookups = {}
         has_place_lookup = self.current_table in ("Poslodavac", "Klijent")
         try:
             if has_place_lookup:
@@ -307,6 +310,12 @@ class DatabaseApp:
                 employers = database.fetch_employers(self.connection)
                 if self.current_table == "PodatakOPrimanju":
                     banks = database.fetch_banks(self.connection)
+            elif self.current_table == "ZahtevZaKredit":
+                request_lookups = database.fetch_request_lookups(self.connection)
+            elif self.current_table == "Odluka":
+                decision_lookups = database.fetch_decision_lookups(self.connection)
+            elif self.current_table == "UgovorOKreditu":
+                contract_lookups = database.fetch_contract_lookups(self.connection)
         except database.Error as error:
             self.show_error(error)
             return
@@ -318,8 +327,9 @@ class DatabaseApp:
         self.form = tk.Toplevel(self.root)
         self.form.title(f"{self.form_table} - {'Unos' if record is None else 'Izmena'}")
         height = 130 + len(config["columns"]) * 35
-        self.form.geometry(f"600x{height}")
-        self.form.minsize(560, height)
+        form_width = 760 if self.form_table in ("ZahtevZaKredit", "Odluka", "UgovorOKreditu") else 600
+        self.form.geometry(f"{form_width}x{height}")
+        self.form.minsize(form_width - 40, height)
         self.form.transient(self.root)
         frame = ttk.Frame(self.form, padding=20)
         frame.pack(fill="both", expand=True)
@@ -327,6 +337,78 @@ class DatabaseApp:
         self.form_values = {}
         self.form_widgets = {}
         self.original_values = {}
+        if self.form_table == "ZahtevZaKredit":
+            self.request_lookup_labels = {
+                "idVrsteKredita": {
+                    str(key): f"{name} (ID: {key})"
+                    for key, name in request_lookups["idVrsteKredita"]
+                },
+                "idValute": {
+                    str(key): f"{code} - {name} (ID: {key})"
+                    for key, code, name in request_lookups["idValute"]
+                },
+                "idInformacija": {
+                    str(key): f"{category} (ID: {key})"
+                    for key, category in request_lookups["idInformacija"]
+                },
+            }
+            self.request_lookup_ids = {
+                field: {"": "", **{label: key for key, label in labels.items()}}
+                for field, labels in self.request_lookup_labels.items()
+            }
+            self.request_lookup_choices = {}
+        if self.form_table == "Odluka":
+            self.decision_lookup_labels = {
+                "idNacinaOtplate": {
+                    str(key): f"{name} (ID: {key})"
+                    for key, name in decision_lookups["idNacinaOtplate"]
+                },
+                "idAnaliticara": {
+                    str(key): f"{first_name} {last_name} (ID: {key})"
+                    for key, first_name, last_name in decision_lookups["idAnaliticara"]
+                },
+                "idPredsednika": {
+                    str(key): f"{first_name} {last_name} (ID: {key})"
+                    for key, first_name, last_name in decision_lookups["idPredsednika"]
+                },
+                "idStatusa": {
+                    str(key): f"{name} (ID: {key})"
+                    for key, name in decision_lookups["idStatusa"]
+                },
+                "idMesta": {
+                    str(key): f"{name} (ID: {key})"
+                    for key, name in decision_lookups["idMesta"]
+                },
+            }
+            self.decision_lookup_ids = {
+                field: {"": "", **{label: key for key, label in labels.items()}}
+                for field, labels in self.decision_lookup_labels.items()
+            }
+            self.decision_lookup_choices = {}
+        if self.form_table == "UgovorOKreditu":
+            self.contract_lookup_labels = {
+                "idValute": {
+                    str(key): f"{code} - {name} (ID: {key})"
+                    for key, code, name in contract_lookups["idValute"]
+                },
+                "idMesta": {
+                    str(key): f"{name} (ID: {key})"
+                    for key, name in contract_lookups["idMesta"]
+                },
+                "idPotpisnika": {
+                    str(key): f"{first_name} {last_name} (ID: {key})"
+                    for key, first_name, last_name in contract_lookups["idPotpisnika"]
+                },
+                "idVrsteKredita": {
+                    str(key): f"{name} (ID: {key})"
+                    for key, name in contract_lookups["idVrsteKredita"]
+                },
+            }
+            self.contract_lookup_ids = {
+                field: {"": "", **{label: key for key, label in labels.items()}}
+                for field, labels in self.contract_lookup_labels.items()
+            }
+            self.contract_lookup_choices = {}
         if self.form_table == "PodatakOPrimanju":
             self.income_flag_labels = {"": "", "0": "NE", "1": "DA"}
             self.income_flag_codes = {label: code for code, label in self.income_flag_labels.items()}
@@ -347,6 +429,27 @@ class DatabaseApp:
                     "idBanke": "Banka",
                     "racunURaiffeisen": "Račun u Raiffeisen banci",
                     "isplataGotovine": "Isplata gotovine",
+                }.get(name, label)
+            elif self.form_table == "ZahtevZaKredit":
+                label = {
+                    "idVrsteKredita": "Vrsta kredita",
+                    "idValute": "Valuta",
+                    "idInformacija": "Opšte informacije",
+                }.get(name, label)
+            elif self.form_table == "Odluka":
+                label = {
+                    "idNacinaOtplate": "Način otplate",
+                    "idAnaliticara": "Kreditni analitičar",
+                    "idPredsednika": "Predsednik odbora",
+                    "idStatusa": "Konačni status",
+                    "idMesta": "Mesto",
+                }.get(name, label)
+            elif self.form_table == "UgovorOKreditu":
+                label = {
+                    "idValute": "Valuta",
+                    "idMesta": "Mesto",
+                    "idPotpisnika": "Ovlašćeni potpisnik",
+                    "idVrsteKredita": "Vrsta kredita",
                 }.get(name, label)
             ttk.Label(frame, text=label).grid(
                 row=index, column=0, sticky="w", padx=(0, 14), pady=7
@@ -427,6 +530,36 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_income_flag(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_income_flag_label(field))
                 self.update_income_flag_label(name)
+            elif self.form_table == "ZahtevZaKredit" and name in self.request_lookup_labels:
+                choice = tk.StringVar(master=self.form)
+                self.request_lookup_choices[name] = choice
+                entry = ttk.Combobox(
+                    frame, textvariable=choice,
+                    values=tuple(self.request_lookup_ids[name]), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_request_lookup(field))
+                variable.trace_add("write", lambda *args, field=name: self.update_request_lookup_label(field))
+                self.update_request_lookup_label(name)
+            elif self.form_table == "Odluka" and name in self.decision_lookup_labels:
+                choice = tk.StringVar(master=self.form)
+                self.decision_lookup_choices[name] = choice
+                entry = ttk.Combobox(
+                    frame, textvariable=choice,
+                    values=tuple(self.decision_lookup_ids[name]), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_decision_lookup(field))
+                variable.trace_add("write", lambda *args, field=name: self.update_decision_lookup_label(field))
+                self.update_decision_lookup_label(name)
+            elif self.form_table == "UgovorOKreditu" and name in self.contract_lookup_labels:
+                choice = tk.StringVar(master=self.form)
+                self.contract_lookup_choices[name] = choice
+                entry = ttk.Combobox(
+                    frame, textvariable=choice,
+                    values=tuple(self.contract_lookup_ids[name]), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_contract_lookup(field))
+                variable.trace_add("write", lambda *args, field=name: self.update_contract_lookup_label(field))
+                self.update_contract_lookup_label(name)
             else:
                 entry = ttk.Entry(frame, textvariable=variable)
             self.form_widgets[name] = entry
@@ -494,6 +627,36 @@ class DatabaseApp:
                 self.form_values["isplataGotovine"].set("0")
             elif code == "0" and self.form_values["idBanke"].get() == "1":
                 self.form_values["idBanke"].set("")
+
+    def select_request_lookup(self, field):
+        label = self.request_lookup_choices[field].get()
+        self.form_values[field].set(self.request_lookup_ids[field][label])
+
+    def update_request_lookup_label(self, field):
+        key = self.form_values[field].get()
+        self.request_lookup_choices[field].set(
+            self.request_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+        )
+
+    def select_decision_lookup(self, field):
+        label = self.decision_lookup_choices[field].get()
+        self.form_values[field].set(self.decision_lookup_ids[field][label])
+
+    def update_decision_lookup_label(self, field):
+        key = self.form_values[field].get()
+        self.decision_lookup_choices[field].set(
+            self.decision_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+        )
+
+    def select_contract_lookup(self, field):
+        label = self.contract_lookup_choices[field].get()
+        self.form_values[field].set(self.contract_lookup_ids[field][label])
+
+    def update_contract_lookup_label(self, field):
+        key = self.form_values[field].get()
+        self.contract_lookup_choices[field].set(
+            self.contract_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+        )
 
     def save_record(self):
         config = TABLES[self.form_table]

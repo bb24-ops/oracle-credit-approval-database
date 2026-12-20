@@ -298,6 +298,52 @@ def fetch_banks(connection):
         return cursor.fetchall()
 
 
+def fetch_request_lookups(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idVrsteKredita, nazivVrsteKredita FROM VrstaKredita ORDER BY nazivVrsteKredita, idVrsteKredita")
+        loan_types = cursor.fetchall()
+        cursor.execute("SELECT idValute, oznakaValute, nazivValute FROM Valuta ORDER BY oznakaValute, idValute")
+        currencies = cursor.fetchall()
+        cursor.execute("SELECT idInformacija, kategorijaKorisnika FROM OpsteInformacije ORDER BY kategorijaKorisnika, idInformacija")
+        profiles = cursor.fetchall()
+    return {"idVrsteKredita": loan_types, "idValute": currencies, "idInformacija": profiles}
+
+
+def fetch_decision_lookups(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idNacinaOtplate, nazivNacinaOtplate FROM NacinOtplate ORDER BY nazivNacinaOtplate, idNacinaOtplate")
+        methods = cursor.fetchall()
+        cursor.execute("SELECT idAnaliticara, ime, prezime FROM KreditniAnaliticar ORDER BY prezime, ime, idAnaliticara")
+        analysts = cursor.fetchall()
+        cursor.execute("SELECT idPredsednika, ime, prezime FROM PredsednikKreditnogOdbora ORDER BY prezime, ime, idPredsednika")
+        chairs = cursor.fetchall()
+        cursor.execute("SELECT idStatusa, nazivStatusa FROM KonacniStatus ORDER BY nazivStatusa, idStatusa")
+        statuses = cursor.fetchall()
+    return {
+        "idNacinaOtplate": methods,
+        "idAnaliticara": analysts,
+        "idPredsednika": chairs,
+        "idStatusa": statuses,
+        "idMesta": fetch_places(connection),
+    }
+
+
+def fetch_contract_lookups(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idValute, oznakaValute, nazivValute FROM Valuta ORDER BY oznakaValute, idValute")
+        currencies = cursor.fetchall()
+        cursor.execute("SELECT idPotpisnika, ime, prezime FROM OvlasceniPotpisnik ORDER BY prezime, ime, idPotpisnika")
+        signers = cursor.fetchall()
+        cursor.execute("SELECT idVrsteKredita, nazivVrsteKredita FROM VrstaKredita ORDER BY nazivVrsteKredita, idVrsteKredita")
+        loan_types = cursor.fetchall()
+    return {
+        "idValute": currencies,
+        "idMesta": fetch_places(connection),
+        "idPotpisnika": signers,
+        "idVrsteKredita": loan_types,
+    }
+
+
 def execute_change(connection, sql, parameters):
     with connection.cursor() as cursor:
         cursor.execute(sql, parameters)
