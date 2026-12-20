@@ -307,7 +307,7 @@ class DatabaseApp:
         debt_types = []
         municipalities = []
         general_information_lookups = {}
-        has_place_lookup = self.current_table in ("Poslodavac", "Klijent")
+        has_place_lookup = self.current_table in ("Poslodavac", "Klijent", "Klijent_V_Pre", "Klijent_V_Detalji", "Klijent_V_Pun")
         try:
             if has_place_lookup:
                 places = database.fetch_places(self.connection)
@@ -540,7 +540,7 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", self.select_place)
                 variable.trace_add("write", self.update_place_label)
                 self.update_place_label()
-            elif self.form_table == "Klijent" and name == "pol":
+            elif self.form_table in ("Klijent", "Klijent_V_Pre", "Klijent_V_Detalji", "Klijent_V_Pun") and name == "pol":
                 self.gender_labels = {"": "", "M": "M", "Z": "Z"}
                 self.gender_codes = {label: code for code, label in self.gender_labels.items()}
                 self.gender_choice = tk.StringVar(master=self.form)
