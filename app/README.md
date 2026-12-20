@@ -244,7 +244,7 @@ Operations target the original `StavkaPlana`. The independent horizontal-partiti
 
 ## Debt items
 
-Choose **Tabele > StavkaStanjaDuga**. All five columns are displayed and editable. Enter an existing plan ID, an unused positive `rbStavkeDuga` within that plan, a nonnegative debt amount and an existing `idVrsteDuga`. In the original lookup data, `1` is principal, `2` regular interest, `3` default interest and `4` a fee. Leave `nazivVrsteDuga` empty on insert: the existing trigger retrieves it from `VrstaDuga`. Amounts are entered from the prepared debt state; the application does not calculate them from installments.
+Choose **Tabele > StavkaStanjaDuga**. All five columns are displayed in the form. Enter an existing plan ID manually, an unused positive `rbStavkeDuga` within that plan and a nonnegative debt amount. Choose **Vrsta duga** from the drop-down, which reads current names from `VrstaDuga` whenever the form opens. Labels include IDs to distinguish duplicate names, while INSERT/UPDATE still bind the numeric ID. Editing preselects the current type. In the original lookup data, `1` is principal, `2` regular interest, `3` default interest and `4` a fee. Leave `nazivVrsteDuga` empty on insert: the existing trigger retrieves it from `VrstaDuga`. Selecting a type changes only its ID in the form; the copied name is refreshed by the existing database trigger when saved. Amounts are entered from the prepared debt state; the application does not calculate them from installments.
 
 The primary key is `(idPlana, rbStavkeDuga)`. Updates and deletes use both original values and deletion confirmation shows both. Ordinary changes omit unchanged `idVrsteDuga` and `nazivVrsteDuga` from UPDATE. A direct copied-name change therefore reaches the existing protection trigger, while changing the type ID lets its trigger refresh the name, including when both are edited. To demonstrate source-name propagation, rename a type through **Tabele > VrstaDuga**, then return to the debt-item menu to reload its copies.
 
@@ -314,7 +314,7 @@ Updates locate a bank by its original ID. Income records reference `PodatakOPrim
 
 ## Places
 
-Choose **Tabele > Mesto**. The form contains three editable fields: `idMesta`, `nazivMesta` and `idOpstine`. Enter an unused numeric place ID, a name and an existing municipality ID from `Opstina`. Oracle enforces the primary key, required name/municipality, 100-character name limit and municipality foreign key. The name is not constrained to be unique. Numeric IDs are converted in SQL; the application adds no business checks.
+Choose **Tabele > Mesto**. Enter the place ID and name manually and choose **Opština** from a drop-down. It reads current municipality names from `Opstina` whenever the add/edit form opens, with IDs in labels to distinguish identical names. The selected ID is passed to the existing parameterized SQL. Editing preselects the place's current municipality. Oracle enforces the primary key, required name/municipality, 100-character name limit and municipality foreign key. The name is not constrained to be unique. Numeric IDs are converted in SQL; the application adds no business checks.
 
 Updates locate the place by its original ID. Its name and municipality can be edited. Clients, employers, decisions, contracts and the separate vertical-partitioning detail table reference places; existing foreign keys reject deletion or ID modification while such references exist. Original database errors are displayed after rollback, and rejected saves retain their input. No database schema changes or new triggers are required.
 
@@ -338,7 +338,7 @@ Updates locate a range by its original ID. `OpsteInformacije.idIznosa` reference
 
 ## General loan information
 
-Choose **Tabele > OpsteInformacije**. The form contains all ten columns: `idInformacija`, `kategorijaKorisnika`, `NKS`, `interkalarnaStopa`, `idVrsteKredita`, `idValute`, `idRoka`, `idIznosa`, `minRokMeseci` and `maxRokMeseci`. Enter existing IDs from the four lookup tables. All fields remain editable, so Oracle can demonstrate its constraints and protected-copy errors. The form adds no business validation.
+Choose **Tabele > OpsteInformacije**. The form contains all ten columns: `idInformacija`, `kategorijaKorisnika`, `NKS`, `interkalarnaStopa`, `idVrsteKredita`, `idValute`, `idRoka`, `idIznosa`, `minRokMeseci` and `maxRokMeseci`. Choose **Vrsta kredita**, **Valuta**, **Rok otplate** and **Raspon iznosa** from drop-downs. They show the loan type's name, currency code/name, minimum/maximum months or minimum/maximum amount, with IDs to distinguish equal descriptions. The lists reload whenever the form opens and preselect current values on edit. Only the corresponding IDs are bound to the existing SQL. **Kategorija korisnika** is an editable drop-down populated with distinct existing category values from `OpsteInformacije`; choose one or type a new category. It preserves existing text on edit and offers newly saved categories the next time the form opens. The remaining five fields are manual entries, so Oracle can demonstrate its constraints and protected-copy errors. Choosing a term does not change its copied bounds in the form; the existing trigger refreshes them on save. The form adds no business validation or filtering between choices.
 
 On insert, leave the copied month bounds empty; the existing `tbi_info_rok` trigger retrieves both values from `RokOtplate`. Changing `idRoka` invokes `tbu_info_idroka` to refresh them. A direct copied-bound change is submitted to Oracle, where `tbu_info_kopije_roka` rejects it. As with the other denormalized forms, unchanged `idRoka` and copied bounds are omitted from an UPDATE. This keeps an ordinary category/rate update separate from changing the term and lets the database guard detect direct copy edits.
 
@@ -547,6 +547,14 @@ Updates identify the record using every part of its original primary key. Forms 
 53. In **PlanOtplate**, enter the contract number manually and choose a signer and currency by name. Save and check their stored IDs, then reopen to verify preselection and change both choices. Test a missing/invalid reference and confirm the original Oracle error, rollback and retained form values.
 
 54. In **StavkaPlana**, enter annuity `15000` and principal `11320.31`; interest should display `3679.69` and remain read-only. Change either amount on an existing row and save to verify the stored difference. Choose a description, then try custom text and an empty description. Submit an invalid source amount to confirm the original database error and retained input. The horizontal comparison-table forms remain independent.
+
+55. In **StavkaStanjaDuga**, enter the plan ID manually and choose a debt type by name. Save, reopen to check preselection, then choose another type and verify its copied name after saving. Reselecting the same type must not bypass the existing copied-name protection. An empty or deleted type still reaches Oracle, displays its original error and retains the form input after rollback.
+
+56. In **Mesto**, enter an unused place ID and name, then select a municipality by name. Save and reopen to check preselection; change the municipality and verify the stored ID. New or renamed municipalities appear the next time the form opens. An empty or deleted municipality still reaches Oracle for its original error handling and rollback.
+
+57. In **OpsteInformacije**, select a loan type, currency, repayment term and amount range by their descriptions. Leave copied bounds empty on insert; after saving, check that the database filled them. Reopen to check preselection, change the term and verify the refreshed bounds after saving. Reselecting the same term must preserve the direct-copy guard. Empty or stale references still reach Oracle and retain the form input on failure.
+
+58. Choose an existing **Kategorija korisnika** or type a new category in the same drop-down. Save and reopen to verify the text and updated list. An empty category still reaches the database's NOT NULL constraint and retains the form input on failure; no additional database objects are required.
 
 ## Verification
 

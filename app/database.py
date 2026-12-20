@@ -353,6 +353,36 @@ def fetch_plan_lookups(connection):
     return {"idPotpisnika": signers, "idValute": currencies}
 
 
+def fetch_debt_types(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idVrsteDuga, nazivVrsteDuga FROM VrstaDuga ORDER BY nazivVrsteDuga, idVrsteDuga")
+        return cursor.fetchall()
+
+
+def fetch_municipalities(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idOpstine, nazivOpstine FROM Opstina ORDER BY nazivOpstine, idOpstine")
+        return cursor.fetchall()
+
+
+def fetch_general_information_lookups(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idVrsteKredita, nazivVrsteKredita FROM VrstaKredita ORDER BY nazivVrsteKredita, idVrsteKredita")
+        loan_types = cursor.fetchall()
+        cursor.execute("SELECT idValute, oznakaValute, nazivValute FROM Valuta ORDER BY oznakaValute, idValute")
+        currencies = cursor.fetchall()
+        cursor.execute("SELECT idRoka, minRokMeseci, maxRokMeseci FROM RokOtplate ORDER BY minRokMeseci, maxRokMeseci, idRoka")
+        terms = cursor.fetchall()
+        cursor.execute("SELECT idIznosa, minIznos, maxIznos FROM IznosKredita ORDER BY minIznos, maxIznos, idIznosa")
+        amounts = cursor.fetchall()
+        cursor.execute("SELECT DISTINCT kategorijaKorisnika FROM OpsteInformacije ORDER BY kategorijaKorisnika")
+        categories = [row[0] for row in cursor.fetchall()]
+    return {
+        "idVrsteKredita": loan_types, "idValute": currencies,
+        "idRoka": terms, "idIznosa": amounts, "kategorijaKorisnika": categories,
+    }
+
+
 def execute_change(connection, sql, parameters):
     with connection.cursor() as cursor:
         cursor.execute(sql, parameters)
