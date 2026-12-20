@@ -1,6 +1,5 @@
 import tkinter as tk
 from datetime import datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from tkinter import messagebox, ttk
 
 import database
@@ -300,13 +299,13 @@ class DatabaseApp:
         places = []
         employers = []
         banks = []
-        request_lookups = {}
-        decision_lookups = {}
-        contract_lookups = {}
-        plan_lookups = {}
+        request_lookups = {field: [] for field in ("idVrsteKredita", "idValute", "idInformacija")}
+        decision_lookups = {field: [] for field in ("idNacinaOtplate", "idAnaliticara", "idPredsednika", "idStatusa", "idMesta")}
+        contract_lookups = {field: [] for field in ("idValute", "idMesta", "idPotpisnika", "idVrsteKredita")}
+        plan_lookups = {field: [] for field in ("idPotpisnika", "idValute")}
         debt_types = []
         municipalities = []
-        general_information_lookups = {}
+        general_information_lookups = {field: [] for field in ("idVrsteKredita", "idValute", "idRoka", "idIznosa", "kategorijaKorisnika")}
         has_place_lookup = self.current_table in ("Poslodavac", "Klijent", "Klijent_V_Pre", "Klijent_V_Detalji", "Klijent_V_Pun")
         try:
             if has_place_lookup:
@@ -331,7 +330,6 @@ class DatabaseApp:
                 general_information_lookups = database.fetch_general_information_lookups(self.connection)
         except database.Error as error:
             self.show_error(error)
-            return
         self.form_table = self.current_table
         config = TABLES[self.form_table]
         self.original_key = (
@@ -339,7 +337,7 @@ class DatabaseApp:
         )
         self.form = tk.Toplevel(self.root)
         self.form.title(f"{self.form_table} - {'Unos' if record is None else 'Izmena'}")
-        height = 130 + len(config["columns"]) * 35
+        height = 170 + len(config["columns"]) * 35
         form_width = 760 if self.form_table in ("ZahtevZaKredit", "Odluka", "UgovorOKreditu", "PlanOtplate", "OpsteInformacije") else 600
         self.form.geometry(f"{form_width}x{height}")
         self.form.minsize(form_width - 40, height)
@@ -349,6 +347,7 @@ class DatabaseApp:
         frame.columnconfigure(1, weight=1)
         self.form_values = {}
         self.form_widgets = {}
+        self.form_option_values = {}
         self.original_values = {}
         if self.form_table == "ZahtevZaKredit":
             self.request_lookup_labels = {
@@ -516,8 +515,6 @@ class DatabaseApp:
                     "idRoka": "Rok otplate",
                     "idIznosa": "Raspon iznosa",
                 }.get(name, label)
-            elif self.form_table == "StavkaPlana" and name == "deoKamate":
-                label = "Deo kamate (automatski)"
             elif self.form_table == "StavkaStanjaDuga" and name == "idVrsteDuga":
                 label = "Vrsta duga"
             elif self.form_table == "Mesto" and name == "idOpstine":
@@ -535,8 +532,9 @@ class DatabaseApp:
                 self.place_choice = tk.StringVar(master=self.form)
                 entry = ttk.Combobox(
                     frame, textvariable=self.place_choice,
-                    values=("", *self.place_labels.values()), state="readonly",
+                    values=("", *self.place_labels.values()), state="normal",
                 )
+                self.form_option_values[name] = self.place_ids
                 entry.bind("<<ComboboxSelected>>", self.select_place)
                 variable.trace_add("write", self.update_place_label)
                 self.update_place_label()
@@ -546,15 +544,16 @@ class DatabaseApp:
                 self.gender_choice = tk.StringVar(master=self.form)
                 entry = ttk.Combobox(
                     frame, textvariable=self.gender_choice,
-                    values=tuple(self.gender_codes), state="readonly",
+                    values=tuple(self.gender_codes), state="normal",
                 )
+                self.form_option_values[name] = self.gender_codes
                 entry.bind("<<ComboboxSelected>>", self.select_client_gender)
                 variable.trace_add("write", self.update_client_gender_label)
                 self.update_client_gender_label()
             elif self.form_table == "TekuciRacun" and name == "statusRacuna":
                 entry = ttk.Combobox(
                     frame, textvariable=variable,
-                    values=("", "AKTIVAN", "BLOKIRAN", "ZATVOREN"), state="readonly",
+                    values=("", "AKTIVAN", "BLOKIRAN", "ZATVOREN"), state="normal",
                 )
             elif self.form_table in ("Zaposlenje", "PodatakOPrimanju") and name == "mbPoslodavca":
                 self.employer_labels = {
@@ -566,15 +565,16 @@ class DatabaseApp:
                 self.employer_choice = tk.StringVar(master=self.form)
                 entry = ttk.Combobox(
                     frame, textvariable=self.employer_choice,
-                    values=("", *self.employer_labels.values()), state="readonly",
+                    values=("", *self.employer_labels.values()), state="normal",
                 )
+                self.form_option_values[name] = self.employer_ids
                 entry.bind("<<ComboboxSelected>>", self.select_employer)
                 variable.trace_add("write", self.update_employer_label)
                 self.update_employer_label()
             elif self.form_table == "Zaposlenje" and name == "vrstaRadnogOdnosa":
                 entry = ttk.Combobox(
                     frame, textvariable=variable,
-                    values=("", "Na neodredjeno", "Na odredjeno"), state="readonly",
+                    values=("", "Na neodredjeno", "Na odredjeno"), state="normal",
                 )
             elif self.form_table == "PodatakOPrimanju" and name == "idBanke":
                 self.bank_labels = {
@@ -586,8 +586,9 @@ class DatabaseApp:
                 self.bank_choice = tk.StringVar(master=self.form)
                 entry = ttk.Combobox(
                     frame, textvariable=self.bank_choice,
-                    values=("", *self.bank_labels.values()), state="readonly",
+                    values=("", *self.bank_labels.values()), state="normal",
                 )
+                self.form_option_values[name] = self.bank_ids
                 entry.bind("<<ComboboxSelected>>", self.select_income_bank)
                 variable.trace_add("write", self.update_income_bank_label)
                 self.update_income_bank_label()
@@ -596,8 +597,9 @@ class DatabaseApp:
                 self.income_flag_choices[name] = choice
                 entry = ttk.Combobox(
                     frame, textvariable=choice,
-                    values=tuple(self.income_flag_codes), state="readonly",
+                    values=tuple(self.income_flag_codes), state="normal",
                 )
+                self.form_option_values[name] = self.income_flag_codes
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_income_flag(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_income_flag_label(field))
                 self.update_income_flag_label(name)
@@ -606,8 +608,9 @@ class DatabaseApp:
                 self.request_lookup_choices[name] = choice
                 entry = ttk.Combobox(
                     frame, textvariable=choice,
-                    values=tuple(self.request_lookup_ids[name]), state="readonly",
+                    values=tuple(self.request_lookup_ids[name]), state="normal",
                 )
+                self.form_option_values[name] = self.request_lookup_ids[name]
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_request_lookup(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_request_lookup_label(field))
                 self.update_request_lookup_label(name)
@@ -616,8 +619,9 @@ class DatabaseApp:
                 self.decision_lookup_choices[name] = choice
                 entry = ttk.Combobox(
                     frame, textvariable=choice,
-                    values=tuple(self.decision_lookup_ids[name]), state="readonly",
+                    values=tuple(self.decision_lookup_ids[name]), state="normal",
                 )
+                self.form_option_values[name] = self.decision_lookup_ids[name]
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_decision_lookup(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_decision_lookup_label(field))
                 self.update_decision_lookup_label(name)
@@ -626,8 +630,9 @@ class DatabaseApp:
                 self.contract_lookup_choices[name] = choice
                 entry = ttk.Combobox(
                     frame, textvariable=choice,
-                    values=tuple(self.contract_lookup_ids[name]), state="readonly",
+                    values=tuple(self.contract_lookup_ids[name]), state="normal",
                 )
+                self.form_option_values[name] = self.contract_lookup_ids[name]
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_contract_lookup(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_contract_lookup_label(field))
                 self.update_contract_lookup_label(name)
@@ -636,8 +641,9 @@ class DatabaseApp:
                 self.plan_lookup_choices[name] = choice
                 entry = ttk.Combobox(
                     frame, textvariable=choice,
-                    values=tuple(self.plan_lookup_ids[name]), state="readonly",
+                    values=tuple(self.plan_lookup_ids[name]), state="normal",
                 )
+                self.form_option_values[name] = self.plan_lookup_ids[name]
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_plan_lookup(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_plan_lookup_label(field))
                 self.update_plan_lookup_label(name)
@@ -651,8 +657,9 @@ class DatabaseApp:
                 self.general_information_lookup_choices[name] = choice
                 entry = ttk.Combobox(
                     frame, textvariable=choice,
-                    values=tuple(self.general_information_lookup_ids[name]), state="readonly",
+                    values=tuple(self.general_information_lookup_ids[name]), state="normal",
                 )
+                self.form_option_values[name] = self.general_information_lookup_ids[name]
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_general_information_lookup(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_general_information_lookup_label(field))
                 self.update_general_information_lookup_label(name)
@@ -669,8 +676,9 @@ class DatabaseApp:
                 self.debt_type_choice = tk.StringVar(master=self.form)
                 entry = ttk.Combobox(
                     frame, textvariable=self.debt_type_choice,
-                    values=tuple(self.debt_type_ids), state="readonly",
+                    values=tuple(self.debt_type_ids), state="normal",
                 )
+                self.form_option_values[name] = self.debt_type_ids
                 entry.bind("<<ComboboxSelected>>", self.select_debt_type)
                 variable.trace_add("write", self.update_debt_type_label)
                 self.update_debt_type_label()
@@ -682,166 +690,145 @@ class DatabaseApp:
                 self.municipality_choice = tk.StringVar(master=self.form)
                 entry = ttk.Combobox(
                     frame, textvariable=self.municipality_choice,
-                    values=tuple(self.municipality_ids), state="readonly",
+                    values=tuple(self.municipality_ids), state="normal",
                 )
+                self.form_option_values[name] = self.municipality_ids
                 entry.bind("<<ComboboxSelected>>", self.select_municipality)
                 variable.trace_add("write", self.update_municipality_label)
                 self.update_municipality_label()
             else:
                 entry = ttk.Entry(frame, textvariable=variable)
             self.form_widgets[name] = entry
-            if record is not None and name in config.get("readonly_on_edit", ()):
-                entry.state(["disabled"] if isinstance(entry, ttk.Combobox) else ["readonly"])
-            if name in config.get("sql_calculated_fields", ()):
-                entry.state(["readonly"])
             entry.grid(row=index, column=1, sticky="ew", pady=7)
             if index == 0:
                 entry.focus_set()
-        if self.form_table == "StavkaPlana":
-            for field in ("anuitet", "deoGlavnice"):
-                self.form_values[field].trace_add("write", self.update_plan_item_interest)
-            self.update_plan_item_interest()
+        ttk.Label(
+            frame,
+            text="Liste su predlozi. Za ručni izbor veze unesi ID/MB; za DA/NE možeš uneti i 1/0.",
+            wraplength=form_width - 60,
+        ).grid(row=len(config["columns"]), column=0, columnspan=2, sticky="w", pady=(12, 0))
         buttons = ttk.Frame(frame)
-        buttons.grid(row=len(config["columns"]), column=0, columnspan=2, sticky="e", pady=(16, 0))
+        buttons.grid(row=len(config["columns"]) + 1, column=0, columnspan=2, sticky="e", pady=(16, 0))
         ttk.Button(buttons, text="Odustani", command=self.form.destroy).pack(side="left", padx=(0, 8))
         self.save_button = ttk.Button(buttons, text="Sačuvaj", command=self.save_record)
         self.save_button.pack(side="left")
         self.form.grab_set()
 
     def select_place(self, event=None):
-        self.form_values["idMesta"].set(self.place_ids[self.place_choice.get()])
+        value = self.place_choice.get()
+        self.form_values["idMesta"].set(self.place_ids.get(value, value))
 
     def update_place_label(self, *args):
         place_id = self.form_values["idMesta"].get()
-        label = self.place_labels.get(place_id, f"ID: {place_id}" if place_id else "")
+        label = self.place_labels.get(place_id, place_id)
         self.place_choice.set(label)
 
     def select_client_gender(self, event=None):
-        self.form_values["pol"].set(self.gender_codes[self.gender_choice.get()])
+        value = self.gender_choice.get()
+        self.form_values["pol"].set(self.gender_codes.get(value, value))
 
     def update_client_gender_label(self, *args):
         code = self.form_values["pol"].get()
         self.gender_choice.set(self.gender_labels.get(code, code))
 
     def select_employer(self, event=None):
-        self.form_values["mbPoslodavca"].set(self.employer_ids[self.employer_choice.get()])
+        value = self.employer_choice.get()
+        self.form_values["mbPoslodavca"].set(self.employer_ids.get(value, value))
 
     def update_employer_label(self, *args):
         employer_id = self.form_values["mbPoslodavca"].get()
-        label = self.employer_labels.get(employer_id, f"MB: {employer_id}" if employer_id else "")
+        label = self.employer_labels.get(employer_id, employer_id)
         self.employer_choice.set(label)
 
     def select_income_bank(self, event=None):
-        bank_id = self.bank_ids[self.bank_choice.get()]
-        self.form_values["idBanke"].set(bank_id)
-        # U postojecem modelu Raiffeisen banka ima ID 1.
-        self.form_values["racunURaiffeisen"].set("1" if bank_id == "1" else "0")
-        if bank_id:
-            self.form_values["isplataGotovine"].set("0")
+        value = self.bank_choice.get()
+        self.form_values["idBanke"].set(self.bank_ids.get(value, value))
 
     def update_income_bank_label(self, *args):
         bank_id = self.form_values["idBanke"].get()
-        self.bank_choice.set(self.bank_labels.get(bank_id, f"ID: {bank_id}" if bank_id else ""))
+        self.bank_choice.set(self.bank_labels.get(bank_id, bank_id))
 
     def update_income_flag_label(self, field):
         code = self.form_values[field].get()
         self.income_flag_choices[field].set(self.income_flag_labels.get(code, code))
 
     def select_income_flag(self, field):
-        code = self.income_flag_codes[self.income_flag_choices[field].get()]
-        self.form_values[field].set(code)
-        if field == "isplataGotovine" and code == "1":
-            self.form_values["idBanke"].set("")
-            self.form_values["brojRacunaZaZaradu"].set("")
-            self.form_values["racunURaiffeisen"].set("0")
-        elif field == "racunURaiffeisen":
-            if code == "1":
-                self.form_values["idBanke"].set("1")
-                self.form_values["isplataGotovine"].set("0")
-            elif code == "0" and self.form_values["idBanke"].get() == "1":
-                self.form_values["idBanke"].set("")
+        value = self.income_flag_choices[field].get()
+        self.form_values[field].set(self.income_flag_codes.get(value, value))
 
     def select_request_lookup(self, field):
         label = self.request_lookup_choices[field].get()
-        self.form_values[field].set(self.request_lookup_ids[field][label])
+        self.form_values[field].set(self.request_lookup_ids[field].get(label, label))
 
     def update_request_lookup_label(self, field):
         key = self.form_values[field].get()
         self.request_lookup_choices[field].set(
-            self.request_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+            self.request_lookup_labels[field].get(key, key)
         )
 
     def select_decision_lookup(self, field):
         label = self.decision_lookup_choices[field].get()
-        self.form_values[field].set(self.decision_lookup_ids[field][label])
+        self.form_values[field].set(self.decision_lookup_ids[field].get(label, label))
 
     def update_decision_lookup_label(self, field):
         key = self.form_values[field].get()
         self.decision_lookup_choices[field].set(
-            self.decision_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+            self.decision_lookup_labels[field].get(key, key)
         )
 
     def select_contract_lookup(self, field):
         label = self.contract_lookup_choices[field].get()
-        self.form_values[field].set(self.contract_lookup_ids[field][label])
+        self.form_values[field].set(self.contract_lookup_ids[field].get(label, label))
 
     def update_contract_lookup_label(self, field):
         key = self.form_values[field].get()
         self.contract_lookup_choices[field].set(
-            self.contract_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+            self.contract_lookup_labels[field].get(key, key)
         )
 
     def select_plan_lookup(self, field):
         label = self.plan_lookup_choices[field].get()
-        self.form_values[field].set(self.plan_lookup_ids[field][label])
+        self.form_values[field].set(self.plan_lookup_ids[field].get(label, label))
 
     def update_plan_lookup_label(self, field):
         key = self.form_values[field].get()
         self.plan_lookup_choices[field].set(
-            self.plan_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+            self.plan_lookup_labels[field].get(key, key)
         )
 
     def select_debt_type(self, event=None):
-        self.form_values["idVrsteDuga"].set(self.debt_type_ids[self.debt_type_choice.get()])
+        value = self.debt_type_choice.get()
+        self.form_values["idVrsteDuga"].set(self.debt_type_ids.get(value, value))
 
     def update_debt_type_label(self, *args):
         key = self.form_values["idVrsteDuga"].get()
-        self.debt_type_choice.set(self.debt_type_labels.get(key, f"ID: {key}" if key else ""))
+        self.debt_type_choice.set(self.debt_type_labels.get(key, key))
 
     def select_municipality(self, event=None):
-        self.form_values["idOpstine"].set(self.municipality_ids[self.municipality_choice.get()])
+        value = self.municipality_choice.get()
+        self.form_values["idOpstine"].set(self.municipality_ids.get(value, value))
 
     def update_municipality_label(self, *args):
         key = self.form_values["idOpstine"].get()
-        self.municipality_choice.set(self.municipality_labels.get(key, f"ID: {key}" if key else ""))
+        self.municipality_choice.set(self.municipality_labels.get(key, key))
 
     def select_general_information_lookup(self, field):
         label = self.general_information_lookup_choices[field].get()
-        self.form_values[field].set(self.general_information_lookup_ids[field][label])
+        self.form_values[field].set(self.general_information_lookup_ids[field].get(label, label))
 
     def update_general_information_lookup_label(self, field):
         key = self.form_values[field].get()
         self.general_information_lookup_choices[field].set(
-            self.general_information_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+            self.general_information_lookup_labels[field].get(key, key)
         )
-
-    def update_plan_item_interest(self, *args):
-        try:
-            cents = Decimal("0.01")
-            annuity = Decimal(self.form_values["anuitet"].get()).quantize(cents, rounding=ROUND_HALF_UP)
-            principal = Decimal(self.form_values["deoGlavnice"].get()).quantize(cents, rounding=ROUND_HALF_UP)
-            interest = f"{annuity - principal:.2f}" if annuity.is_finite() and principal.is_finite() else ""
-        except (InvalidOperation, ValueError):
-            interest = ""
-        self.form_values["deoKamate"].set(interest)
 
     def save_record(self):
         config = TABLES[self.form_table]
         # Prosledjujemo vrednosti bez provera poslovnih pravila u aplikaciji.
-        parameters = {
-            name: variable.get() for name, variable in self.form_values.items()
-            if name not in config.get("sql_calculated_fields", ())
-        }
+        parameters = {}
+        for name, widget in self.form_widgets.items():
+            value = widget.get()
+            parameters[name] = self.form_option_values.get(name, {}).get(value, value)
         if self.original_key is None:
             sql = config["insert"]
         else:
