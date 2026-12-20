@@ -344,6 +344,15 @@ def fetch_contract_lookups(connection):
     }
 
 
+def fetch_plan_lookups(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT idPotpisnika, ime, prezime FROM OvlasceniPotpisnik ORDER BY prezime, ime, idPotpisnika")
+        signers = cursor.fetchall()
+        cursor.execute("SELECT idValute, oznakaValute, nazivValute FROM Valuta ORDER BY oznakaValute, idValute")
+        currencies = cursor.fetchall()
+    return {"idPotpisnika": signers, "idValute": currencies}
+
+
 def execute_change(connection, sql, parameters):
     with connection.cursor() as cursor:
         cursor.execute(sql, parameters)

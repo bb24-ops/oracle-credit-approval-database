@@ -514,6 +514,7 @@ TABLES = {
         "title": "Stavke plana otplate",
         "key_fields": ("idPlana", "period"),
         "date_fields": ("datumDospeca",),
+        "sql_calculated_fields": ("deoKamate",),
         "columns": (
             ("idPlana", "ID plana", 130),
             ("period", "Period", 100),
@@ -547,7 +548,9 @@ TABLES = {
             VALUES
                 (TO_NUMBER(:idPlana), TO_NUMBER(:period), TO_DATE(:datumDospeca, 'FXDD.MM.YYYY'),
                  TO_NUMBER(:planiranaIsplataKredita), TO_NUMBER(:drugeIsplate), TO_NUMBER(:anuitet),
-                 TO_NUMBER(:deoGlavnice), TO_NUMBER(:deoKamate), TO_NUMBER(:drugeUplate),
+                 TO_NUMBER(:deoGlavnice),
+                 ROUND(TO_NUMBER(:anuitet), 2) - ROUND(TO_NUMBER(:deoGlavnice), 2),
+                 TO_NUMBER(:drugeUplate),
                  TO_NUMBER(:stanjeKredita), TO_NUMBER(:tokDepozita), :opis,
                  TO_NUMBER(:netoNovcaniTok), TO_NUMBER(:diskontovaniNetoTok))
         """,
@@ -557,7 +560,8 @@ TABLES = {
                    datumDospeca = TO_DATE(:datumDospeca, 'FXDD.MM.YYYY'),
                    planiranaIsplataKredita = TO_NUMBER(:planiranaIsplataKredita),
                    drugeIsplate = TO_NUMBER(:drugeIsplate), anuitet = TO_NUMBER(:anuitet),
-                   deoGlavnice = TO_NUMBER(:deoGlavnice), deoKamate = TO_NUMBER(:deoKamate),
+                   deoGlavnice = TO_NUMBER(:deoGlavnice),
+                   deoKamate = ROUND(TO_NUMBER(:anuitet), 2) - ROUND(TO_NUMBER(:deoGlavnice), 2),
                    drugeUplate = TO_NUMBER(:drugeUplate), stanjeKredita = TO_NUMBER(:stanjeKredita),
                    tokDepozita = TO_NUMBER(:tokDepozita), opis = :opis,
                    netoNovcaniTok = TO_NUMBER(:netoNovcaniTok),

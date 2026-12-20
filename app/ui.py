@@ -1,5 +1,6 @@
 import tkinter as tk
 from datetime import datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from tkinter import messagebox, ttk
 
 import database
@@ -302,6 +303,7 @@ class DatabaseApp:
         request_lookups = {}
         decision_lookups = {}
         contract_lookups = {}
+        plan_lookups = {}
         has_place_lookup = self.current_table in ("Poslodavac", "Klijent")
         try:
             if has_place_lookup:
@@ -316,6 +318,8 @@ class DatabaseApp:
                 decision_lookups = database.fetch_decision_lookups(self.connection)
             elif self.current_table == "UgovorOKreditu":
                 contract_lookups = database.fetch_contract_lookups(self.connection)
+            elif self.current_table == "PlanOtplate":
+                plan_lookups = database.fetch_plan_lookups(self.connection)
         except database.Error as error:
             self.show_error(error)
             return
@@ -327,7 +331,7 @@ class DatabaseApp:
         self.form = tk.Toplevel(self.root)
         self.form.title(f"{self.form_table} - {'Unos' if record is None else 'Izmena'}")
         height = 130 + len(config["columns"]) * 35
-        form_width = 760 if self.form_table in ("ZahtevZaKredit", "Odluka", "UgovorOKreditu") else 600
+        form_width = 760 if self.form_table in ("ZahtevZaKredit", "Odluka", "UgovorOKreditu", "PlanOtplate") else 600
         self.form.geometry(f"{form_width}x{height}")
         self.form.minsize(form_width - 40, height)
         self.form.transient(self.root)
@@ -409,6 +413,22 @@ class DatabaseApp:
                 for field, labels in self.contract_lookup_labels.items()
             }
             self.contract_lookup_choices = {}
+        if self.form_table == "PlanOtplate":
+            self.plan_lookup_labels = {
+                "idPotpisnika": {
+                    str(key): f"{first_name} {last_name} (ID: {key})"
+                    for key, first_name, last_name in plan_lookups["idPotpisnika"]
+                },
+                "idValute": {
+                    str(key): f"{code} - {name} (ID: {key})"
+                    for key, code, name in plan_lookups["idValute"]
+                },
+            }
+            self.plan_lookup_ids = {
+                field: {"": "", **{label: key for key, label in labels.items()}}
+                for field, labels in self.plan_lookup_labels.items()
+            }
+            self.plan_lookup_choices = {}
         if self.form_table == "PodatakOPrimanju":
             self.income_flag_labels = {"": "", "0": "NE", "1": "DA"}
             self.income_flag_codes = {label: code for code, label in self.income_flag_labels.items()}
@@ -451,6 +471,13 @@ class DatabaseApp:
                     "idPotpisnika": "Ovlašćeni potpisnik",
                     "idVrsteKredita": "Vrsta kredita",
                 }.get(name, label)
+            elif self.form_table == "PlanOtplate":
+                label = {
+                    "idPotpisnika": "Ovlašćeni potpisnik",
+                    "idValute": "Valuta",
+                }.get(name, label)
+            elif self.form_table == "StavkaPlana" and name == "deoKamate":
+                label = "Deo kamate (automatski)"
             ttk.Label(frame, text=label).grid(
                 row=index, column=0, sticky="w", padx=(0, 14), pady=7
             )
@@ -560,14 +587,35 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_contract_lookup(field))
                 variable.trace_add("write", lambda *args, field=name: self.update_contract_lookup_label(field))
                 self.update_contract_lookup_label(name)
+            elif self.form_table == "PlanOtplate" and name in self.plan_lookup_labels:
+                choice = tk.StringVar(master=self.form)
+                self.plan_lookup_choices[name] = choice
+                entry = ttk.Combobox(
+                    frame, textvariable=choice,
+                    values=tuple(self.plan_lookup_ids[name]), state="readonly",
+                )
+                entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_plan_lookup(field))
+                variable.trace_add("write", lambda *args, field=name: self.update_plan_lookup_label(field))
+                self.update_plan_lookup_label(name)
+            elif self.form_table == "StavkaPlana" and name == "opis":
+                entry = ttk.Combobox(
+                    frame, textvariable=variable,
+                    values=("", "Redovna rata kredita", "Isplata kredita", "Buduca rata po izmenjenom roku"),
+                )
             else:
                 entry = ttk.Entry(frame, textvariable=variable)
             self.form_widgets[name] = entry
             if record is not None and name in config.get("readonly_on_edit", ()):
                 entry.state(["disabled"] if isinstance(entry, ttk.Combobox) else ["readonly"])
+            if name in config.get("sql_calculated_fields", ()):
+                entry.state(["readonly"])
             entry.grid(row=index, column=1, sticky="ew", pady=7)
             if index == 0:
                 entry.focus_set()
+        if self.form_table == "StavkaPlana":
+            for field in ("anuitet", "deoGlavnice"):
+                self.form_values[field].trace_add("write", self.update_plan_item_interest)
+            self.update_plan_item_interest()
         buttons = ttk.Frame(frame)
         buttons.grid(row=len(config["columns"]), column=0, columnspan=2, sticky="e", pady=(16, 0))
         ttk.Button(buttons, text="Odustani", command=self.form.destroy).pack(side="left", padx=(0, 8))
@@ -658,10 +706,33 @@ class DatabaseApp:
             self.contract_lookup_labels[field].get(key, f"ID: {key}" if key else "")
         )
 
+    def select_plan_lookup(self, field):
+        label = self.plan_lookup_choices[field].get()
+        self.form_values[field].set(self.plan_lookup_ids[field][label])
+
+    def update_plan_lookup_label(self, field):
+        key = self.form_values[field].get()
+        self.plan_lookup_choices[field].set(
+            self.plan_lookup_labels[field].get(key, f"ID: {key}" if key else "")
+        )
+
+    def update_plan_item_interest(self, *args):
+        try:
+            cents = Decimal("0.01")
+            annuity = Decimal(self.form_values["anuitet"].get()).quantize(cents, rounding=ROUND_HALF_UP)
+            principal = Decimal(self.form_values["deoGlavnice"].get()).quantize(cents, rounding=ROUND_HALF_UP)
+            interest = f"{annuity - principal:.2f}" if annuity.is_finite() and principal.is_finite() else ""
+        except (InvalidOperation, ValueError):
+            interest = ""
+        self.form_values["deoKamate"].set(interest)
+
     def save_record(self):
         config = TABLES[self.form_table]
         # Prosledjujemo vrednosti bez provera poslovnih pravila u aplikaciji.
-        parameters = {name: variable.get() for name, variable in self.form_values.items()}
+        parameters = {
+            name: variable.get() for name, variable in self.form_values.items()
+            if name not in config.get("sql_calculated_fields", ())
+        }
         if self.original_key is None:
             sql = config["insert"]
         else:
