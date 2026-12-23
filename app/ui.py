@@ -1,3 +1,4 @@
+import math
 import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox, ttk
@@ -17,6 +18,8 @@ class DatabaseApp:
         self.collection_window = None
         self.averages_procedure_window = None
         self.latest_income_procedure_window = None
+        self.partition_search_window = None
+        self.index_analysis_window = None
         self.current_table = "Poslodavac"
         self.row_values = {}
         self.page = 0
@@ -133,6 +136,11 @@ class DatabaseApp:
             label="Planirana naplata", command=self.show_collection
         )
         menu.add_cascade(label="Analitička obrada", menu=self.analytics_menu)
+        self.indexes_menu = tk.Menu(menu, tearoff=False)
+        self.indexes_menu.add_command(
+            label="StavkaPlana — datum dospeća", command=self.show_due_date_index_analysis
+        )
+        menu.add_cascade(label="Analiza indeksa", menu=self.indexes_menu)
         menu.add_command(label="Izlaz", command=self.close)
         self.root.configure(menu=menu)
 
@@ -158,6 +166,11 @@ class DatabaseApp:
         )
         self.refresh_button = ttk.Button(toolbar, text="Osveži", command=self.refresh)
         self.refresh_button.grid(row=0, column=4, sticky="e")
+        self.partition_button = ttk.Button(
+            toolbar, text="Pretraga particija", command=self.show_partition_search
+        )
+        self.partition_button.grid(row=0, column=5, padx=(6, 0))
+        self.partition_button.grid_remove()
 
         table_frame = ttk.Frame(frame)
         table_frame.grid(row=1, column=0, sticky="nsew")
@@ -226,6 +239,18 @@ class DatabaseApp:
         self.latest_income_procedure_window.lift()
         self.latest_income_procedure_window.income_id_entry.focus_set()
 
+    def show_due_date_index_analysis(self):
+        if self.index_analysis_window is None or not self.index_analysis_window.winfo_exists():
+            self.index_analysis_window = DueDateIndexAnalysisWindow(self.root, self.connection)
+        self.index_analysis_window.lift()
+        self.index_analysis_window.date_from_entry.focus_set()
+
+    def show_partition_search(self):
+        if self.partition_search_window is None or not self.partition_search_window.winfo_exists():
+            self.partition_search_window = PartitionSearchWindow(self.root, self.connection)
+        self.partition_search_window.lift()
+        self.partition_search_window.partition_combo.focus_set()
+
     def select_table(self, name):
         self.current_table = name
         config = TABLES[name]
@@ -233,6 +258,10 @@ class DatabaseApp:
         self.total_rows = 0
         self.table_title.set(config["title"])
         self.root.title(f"Oracle BP3 - {config['title']}")
+        if name == "StavkaPlana_H_Part":
+            self.partition_button.grid()
+        else:
+            self.partition_button.grid_remove()
         for item in self.table.get_children():
             self.table.delete(item)
         self.row_values.clear()
@@ -929,6 +958,367 @@ class DatabaseApp:
             self.root.destroy()
 
 
+class DueDateIndexAnalysisWindow(tk.Toplevel):
+    def __init__(self, parent, connection):
+        super().__init__(parent)
+        self.connection = connection
+        self.title("Analiza indeksa — StavkaPlana / datum dospeća")
+        self.geometry("1180x740")
+        self.minsize(960, 570)
+        self.date_from = tk.StringVar(master=self, value="01.01.2027")
+        self.date_to = tk.StringVar(master=self, value="01.02.2027")
+        self.access_mode = tk.StringVar(master=self, value="FULL")
+        self.access_labels = {"FULL": "Puno čitanje tabele", "INDEX": "Korišćenje indeksa"}
+        self.index_text = tk.StringVar(master=self)
+        self.result_context = tk.StringVar(master=self, value="Izaberi period, pa prikaži plan ili pokreni merenje.")
+        self.status = tk.StringVar(master=self)
+        self.comparison_text = tk.StringVar(master=self, value="Izmeri prvo tabelu, pa indeks za isti period. Oba rezultata ostaju prikazana.")
+        self.result = None
+        self.results = {}
+        self.applied_period = None
+
+        frame = ttk.Frame(self, padding=16)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(6, weight=1)
+        ttk.Label(frame, text="Indeks po datumu dospeća", font=("Segoe UI", 17, "bold")).grid(
+            row=0, column=0, sticky="w", pady=(0, 14)
+        )
+        controls = ttk.Frame(frame)
+        controls.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        ttk.Label(controls, text="Od datuma (DD.MM.GGGG)").grid(row=0, column=0, sticky="w")
+        ttk.Label(controls, text="Do datuma (bez tog dana)").grid(row=0, column=1, sticky="w")
+        self.date_from_entry = ttk.Entry(controls, textvariable=self.date_from, width=24)
+        self.date_from_entry.grid(row=1, column=0, padx=(0, 12))
+        self.date_to_entry = ttk.Entry(controls, textvariable=self.date_to, width=24)
+        self.date_to_entry.grid(row=1, column=1, padx=(0, 12))
+        self.plan_button = ttk.Button(controls, text="Prikaži plan", command=self.show_plan)
+        self.plan_button.grid(row=1, column=2, padx=(0, 8))
+        self.measure_button = ttk.Button(controls, text="Izmeri 500 ponavljanja", command=self.measure)
+        self.measure_button.grid(row=1, column=3, padx=(0, 8))
+        self.index_button = ttk.Button(controls, text="Osveži indeks", command=self.load_index)
+        self.index_button.grid(row=1, column=4)
+        modes = ttk.Frame(frame)
+        modes.grid(row=2, column=0, sticky="w", pady=(0, 9))
+        self.access_buttons = []
+        for mode, label in self.access_labels.items():
+            button = ttk.Radiobutton(
+                modes, text=("1. " if mode == "FULL" else "2. ") + label,
+                variable=self.access_mode, value=mode, command=self.show_saved_result,
+            )
+            button.pack(side="left", padx=(0, 22))
+            self.access_buttons.append(button)
+        ttk.Label(frame, textvariable=self.index_text, wraplength=1100).grid(
+            row=3, column=0, sticky="w", pady=(0, 6)
+        )
+        ttk.Label(
+            frame,
+            text="Plan je procena Oracle optimizatora. Merenje: 5 probnih + 500 merenih izvršavanja u bazi.",
+        ).grid(row=4, column=0, sticky="w", pady=(0, 6))
+        ttk.Label(frame, textvariable=self.result_context).grid(row=5, column=0, sticky="w", pady=(0, 8))
+
+        plan_frame = ttk.LabelFrame(frame, text="SQL upit i procenjeni plan izvršavanja", padding=6)
+        plan_frame.grid(row=6, column=0, sticky="nsew")
+        plan_frame.columnconfigure(0, weight=1)
+        plan_frame.rowconfigure(0, weight=1)
+        self.plan_text = tk.Text(plan_frame, wrap="none", font=("Consolas", 10), state="disabled", height=18)
+        self.plan_text.grid(row=0, column=0, sticky="nsew")
+        vertical = ttk.Scrollbar(plan_frame, orient="vertical", command=self.plan_text.yview)
+        horizontal = ttk.Scrollbar(plan_frame, orient="horizontal", command=self.plan_text.xview)
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        self.plan_text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+
+        metrics = (
+            ("access_mode", "Način pristupa", 190),
+            ("repetitions", "Ponavljanja", 105), ("matched_rows", "Rezultat COUNT(*)", 150),
+            ("checksum", "Kontrolni zbir", 150), ("total_ms", "Ukupno (ms)", 150),
+            ("average_ms", "Prosek po upitu (ms)", 180),
+        )
+        self.measurements = ttk.Treeview(frame, columns=[item[0] for item in metrics], show="headings", height=2)
+        self.measurements.grid(row=7, column=0, sticky="ew", pady=(12, 6))
+        for name, label, width in metrics:
+            self.measurements.heading(name, text=label)
+            self.measurements.column(name, width=width, minwidth=90, anchor="w")
+        self.measurements.bind("<<TreeviewSelect>>", self.select_saved_result)
+        ttk.Label(frame, textvariable=self.comparison_text, wraplength=1100).grid(
+            row=8, column=0, sticky="w", pady=(0, 6)
+        )
+        ttk.Label(
+            frame, text="Tajmer ima korak 10 ms. Rezultat 0 ms znači da je trajanje ispod rezolucije merenja.",
+        ).grid(row=9, column=0, sticky="w", pady=(0, 5))
+        ttk.Label(frame, textvariable=self.status, wraplength=1100).grid(row=10, column=0, sticky="w")
+        self.date_from_entry.bind("<Return>", self.show_plan)
+        self.date_to_entry.bind("<Return>", self.show_plan)
+        self.load_index()
+
+    def describe_index(self, index):
+        if index is None:
+            return "IX_STAVKA_DOSPECE: indeks ne postoji. Puno čitanje tabele možeš izmeriti; drugi način zahteva postojeći indeks."
+        name, kind, uniqueness, status, visibility = index
+        return f"{name}    |    Tip: {kind}    |    {uniqueness}    |    Status: {status}    |    {visibility}"
+
+    def load_index(self):
+        try:
+            index = database.fetch_due_date_index(self.connection)
+        except database.Error as error:
+            self.status.set("Podaci o indeksu nisu učitani. Proveri poruku baze.")
+            messagebox.showerror("Poruka Oracle baze ili drajvera", str(error), parent=self)
+            return False
+        self.index_text.set(self.describe_index(index))
+        self.status.set("Podaci o indeksu su osveženi.")
+        return True
+
+    def show_plan(self, event=None):
+        return self.run_analysis(measure=False)
+
+    def measure(self):
+        return self.run_analysis(measure=True)
+
+    def run_analysis(self, *, measure):
+        dates = self.date_from.get(), self.date_to.get()
+        mode = self.access_mode.get()
+        for button in (self.plan_button, self.measure_button, self.index_button, *self.access_buttons):
+            button.state(["disabled"])
+        self.status.set("Merenje u bazi je u toku..." if measure else "Priprema plana je u toku...")
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            result = database.analyze_due_date_index(self.connection, *dates, measure=measure, access_mode=mode)
+        except database.Error as error:
+            self.status.set("Analiza nije uspela. Prethodno prikazani plan i merenje nisu promenjeni.")
+            details = str(error)
+            if error.__cause__ is not None:
+                details += "\n\nPovratak privremenog plana nije uspeo:\n" + str(error.__cause__)
+            messagebox.showerror("Poruka Oracle baze ili drajvera", details, parent=self)
+            return False
+        finally:
+            self.configure(cursor="")
+            for button in (self.plan_button, self.measure_button, self.index_button, *self.access_buttons):
+                button.state(["!disabled"])
+        if self.applied_period != result["period"]:
+            self.results.clear()
+        self.applied_period = result["period"]
+        result["input_dates"] = dates
+        self.results[mode] = result
+        self.display_result(result)
+        self.render_measurements()
+        if not result["access_verified"]:
+            self.status.set("Traženi pristup nije potvrđen u procenjenom planu. Merenje nije pokrenuto; proveri plan i stanje indeksa.")
+        elif result["measurement"] is not None:
+            self.status.set("Završeno 500 ponavljanja. Izaberi drugi način za poređenje ili klikni red tabele za njegov plan.")
+        else:
+            self.status.set("Traženi pristup je potvrđen u procenjenom planu. Klikni Izmeri 500 ponavljanja za trajanje.")
+        return True
+
+    def display_result(self, result):
+        self.result = result
+        self.index_text.set(self.describe_index(result["index"]))
+        dates = result["input_dates"]
+        label = self.access_labels[result["access_mode"]]
+        verification = "potvrđeno u planu" if result["access_verified"] else "nije potvrđeno u planu"
+        self.result_context.set(f"{label} — {verification} | Od {dates[0] or 'NULL'} do {dates[1] or 'NULL'} (bez gornje granice).")
+        self.plan_text.configure(state="normal")
+        self.plan_text.delete("1.0", "end")
+        self.plan_text.insert("1.0", result["sql"] + ";\n\n" + "\n".join(result["plan"]))
+        self.plan_text.configure(state="disabled")
+
+    def show_saved_result(self):
+        mode = self.access_mode.get()
+        if mode in self.results:
+            self.display_result(self.results[mode])
+            self.status.set("Prikazan je sačuvani plan ovog načina. Za novo izvršavanje klikni odgovarajuće dugme.")
+        else:
+            self.status.set("Izabran je drugi način. Klikni Prikaži plan ili Izmeri 500 ponavljanja.")
+
+    def select_saved_result(self, event=None):
+        selected = self.measurements.selection()
+        if selected and selected[0] in self.results:
+            self.access_mode.set(selected[0])
+            self.show_saved_result()
+
+    def render_measurements(self):
+        for item in self.measurements.get_children():
+            self.measurements.delete(item)
+        for mode, label in self.access_labels.items():
+            if mode not in self.results:
+                continue
+            measurement = self.results[mode]["measurement"]
+            values = (
+                label, str(measurement["repetitions"]), str(measurement["matched_rows"]),
+                str(measurement["checksum"]), f'{measurement["total_ms"]:.2f}', f'{measurement["average_ms"]:.4f}',
+            ) if measurement is not None else (label, "—", "—", "—", "—", "—")
+            self.measurements.insert("", "end", iid=mode, values=values)
+        full = self.results.get("FULL", {}).get("measurement")
+        index = self.results.get("INDEX", {}).get("measurement")
+        if full is None or index is None:
+            self.comparison_text.set("Izmeri oba načina za isti period. Promena perioda započinje novo poređenje.")
+        elif (full["matched_rows"], full["checksum"]) != (index["matched_rows"], index["checksum"]):
+            self.comparison_text.set("COUNT(*) ili kontrolni zbir se razlikuju. Podaci su možda menjani; ponovi oba merenja.")
+        elif full["total_ms"] == 0 or index["total_ms"] == 0:
+            self.comparison_text.set("Broj poklapanja je isti. Jedno trajanje je ispod rezolucije tajmera; odnos vremena nije prikazan.")
+        else:
+            self.comparison_text.set(
+                f'Isti COUNT(*): {full["matched_rows"]} | Tabela: {full["total_ms"]:.2f} ms | '
+                f'Indeks: {index["total_ms"]:.2f} ms | Odnos tabela/indeks: {full["total_ms"] / index["total_ms"]:.2f}×'
+            )
+
+
+class PartitionSearchWindow(tk.Toplevel):
+    def __init__(self, parent, connection):
+        super().__init__(parent)
+        self.connection = connection
+        self.title("Particije - StavkaPlana_H_Part")
+        self.geometry("1240x650")
+        self.minsize(1000, 460)
+        self.partition_name = tk.StringVar(master=self)
+        self.plan_id = tk.StringVar(master=self)
+        self.period = tk.StringVar(master=self)
+        self.result_context = tk.StringVar(master=self, value="Izaberi particiju i pokreni pretragu.")
+        self.page_text = tk.StringVar(master=self)
+        self.status = tk.StringVar(master=self)
+        self.applied_filters = None
+        self.page = 0
+        self.page_size = 200
+        self.page_count = 1
+        self.total_rows = 0
+        self.row_values = {}
+
+        frame = ttk.Frame(self, padding=16)
+        frame.pack(fill="both", expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(4, weight=1)
+        ttk.Label(
+            frame, text="Pretraga particija stavki plana", font=("Segoe UI", 17, "bold")
+        ).grid(row=0, column=0, sticky="w", pady=(0, 16))
+        controls = ttk.Frame(frame)
+        controls.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        for column, label in enumerate(("Particija", "ID plana (opciono)", "Period (opciono)")):
+            ttk.Label(controls, text=label).grid(row=0, column=column, sticky="w", padx=(0, 12))
+        self.partition_combo = ttk.Combobox(
+            controls, textvariable=self.partition_name, state="normal", width=23
+        )
+        self.partition_combo.grid(row=1, column=0, padx=(0, 12))
+        self.plan_id_entry = ttk.Entry(controls, textvariable=self.plan_id, width=18)
+        self.plan_id_entry.grid(row=1, column=1, padx=(0, 12))
+        self.period_entry = ttk.Entry(controls, textvariable=self.period, width=14)
+        self.period_entry.grid(row=1, column=2, padx=(0, 12))
+        self.search_button = ttk.Button(controls, text="Pretraži", command=self.search)
+        self.search_button.grid(row=1, column=3, padx=(0, 6))
+        self.refresh_button = ttk.Button(controls, text="Osveži rezultate", command=self.refresh)
+        self.refresh_button.grid(row=1, column=4, padx=(0, 6))
+        self.partitions_button = ttk.Button(controls, text="Osveži particije", command=self.load_partitions)
+        self.partitions_button.grid(row=1, column=5)
+        ttk.Label(
+            frame, text="Prikazuju se redovi iz izabrane particije. Prazan ID ili period ne ograničava pretragu."
+        ).grid(row=2, column=0, sticky="w", pady=(0, 8))
+        ttk.Label(frame, textvariable=self.result_context).grid(row=3, column=0, sticky="w", pady=(0, 8))
+
+        columns = (("particija", "Particija", 150),) + TABLES["StavkaPlana_H_Part"]["columns"]
+        table_frame = ttk.Frame(frame)
+        table_frame.grid(row=4, column=0, sticky="nsew")
+        table_frame.columnconfigure(0, weight=1)
+        table_frame.rowconfigure(0, weight=1)
+        self.table = ttk.Treeview(
+            table_frame, columns=[column[0] for column in columns], show="headings", selectmode="browse"
+        )
+        self.table.grid(row=0, column=0, sticky="nsew")
+        for name, label, width in columns:
+            self.table.heading(name, text=label)
+            self.table.column(name, width=width, minwidth=width, anchor="w")
+        vertical = ttk.Scrollbar(table_frame, orient="vertical", command=self.table.yview)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.table.xview)
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        self.table.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        pager = ttk.Frame(frame)
+        pager.grid(row=5, column=0, sticky="ew", pady=(10, 0))
+        self.previous_button = ttk.Button(pager, text="Prethodna", command=self.previous_page, state="disabled")
+        self.previous_button.pack(side="left")
+        ttk.Label(pager, textvariable=self.page_text).pack(side="left", padx=14)
+        self.next_button = ttk.Button(pager, text="Sledeća", command=self.next_page, state="disabled")
+        self.next_button.pack(side="left")
+        ttk.Label(frame, textvariable=self.status).grid(row=6, column=0, sticky="w", pady=(10, 0))
+        for widget in (self.partition_combo, self.plan_id_entry, self.period_entry):
+            widget.bind("<Return>", self.search)
+        self.bind("<F5>", self.refresh)
+        self.load_partitions()
+
+    def load_partitions(self):
+        self.partitions_button.state(["disabled"])
+        try:
+            partitions = database.fetch_plan_partitions(self.connection)
+        except database.Error as error:
+            self.status.set("Spisak particija nije učitan. Naziv particije možeš uneti ručno.")
+            messagebox.showerror("Poruka Oracle baze ili drajvera", str(error), parent=self)
+            return False
+        finally:
+            self.partitions_button.state(["!disabled"])
+        self.partition_combo.configure(values=partitions)
+        if not self.partition_name.get() and partitions:
+            self.partition_name.set("P_2027" if "P_2027" in partitions else partitions[0])
+        self.status.set("Spisak particija je osvežen. Klikni Pretraži za prikaz redova.")
+        return True
+
+    def search(self, event=None):
+        filters = (self.partition_name.get(), self.plan_id.get(), self.period.get())
+        return self.load_page(filters, 0)
+
+    def refresh(self, event=None):
+        if self.applied_filters is None:
+            return self.search()
+        return self.load_page(self.applied_filters, self.page)
+
+    def load_page(self, filters, page):
+        for button in (self.search_button, self.refresh_button, self.partitions_button,
+                       self.previous_button, self.next_button):
+            button.state(["disabled"])
+        self.configure(cursor="watch")
+        self.update_idletasks()
+        try:
+            rows, total, loaded_page, page_count = database.fetch_partition_items_page(
+                self.connection, *filters, page, self.page_size
+            )
+        except database.Error as error:
+            self.status.set("Pretraga nije uspela. Prethodno prikazani rezultati nisu promenjeni.")
+            messagebox.showerror("Poruka Oracle baze ili drajvera", str(error), parent=self)
+            return False
+        finally:
+            self.configure(cursor="")
+            for button in (self.search_button, self.refresh_button, self.partitions_button):
+                button.state(["!disabled"])
+            self.previous_button.state(["!disabled"] if self.page > 0 else ["disabled"])
+            self.next_button.state(["!disabled"] if self.page + 1 < self.page_count else ["disabled"])
+
+        self.applied_filters = filters
+        self.page = loaded_page
+        self.page_count = page_count
+        self.total_rows = total
+        for item in self.table.get_children():
+            self.table.delete(item)
+        self.row_values.clear()
+        for row in rows:
+            item = self.table.insert("", "end", values=["NULL" if value is None else str(value) for value in row])
+            self.row_values[item] = row
+        partition_name, plan_id, period = filters
+        self.result_context.set(
+            f"Particija: {partition_name}    |    ID plana: {plan_id or 'svi'}    |    Period: {period or 'svi'}"
+        )
+        self.page_text.set(f"Strana {loaded_page + 1} od {page_count}    |    Ukupno redova: {total}")
+        self.status.set(f"Prikazano redova: {len(rows)}" if total else "Nema pronađenih redova za ove uslove u izabranoj particiji.")
+        self.previous_button.state(["!disabled"] if loaded_page > 0 else ["disabled"])
+        self.next_button.state(["!disabled"] if loaded_page + 1 < page_count else ["disabled"])
+        return True
+
+    def previous_page(self):
+        if self.applied_filters is not None and self.page > 0:
+            self.load_page(self.applied_filters, self.page - 1)
+
+    def next_page(self):
+        if self.applied_filters is not None and self.page + 1 < self.page_count:
+            self.load_page(self.applied_filters, self.page + 1)
+
+
 class IncomeProcedureWindow(tk.Toplevel):
     def __init__(self, parent, connection, *, procedure_name, heading, explanation, columns, execute):
         super().__init__(parent)
@@ -1243,6 +1633,142 @@ class HybridIncomeSearch(GraphSearchWindow):
         )
 
 
+class MonthlyAnnuityChart(ttk.Frame):
+    def __init__(self, parent, on_select):
+        super().__init__(parent, padding=(0, 10, 0, 0))
+        self.on_select = on_select
+        self.data = []
+        self.points = []
+        self.selected_period = None
+        self.has_result = False
+        self.title_text = tk.StringVar(master=self, value="Ukupni anuiteti po mesecima (RSD)")
+        self.point_text = tk.StringVar(master=self, value="Pređi mišem preko tačke za iznos; klikni za izbor reda u tabeli.")
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        ttk.Label(self, textvariable=self.title_text, font=("Segoe UI", 11, "bold")).grid(
+            row=0, column=0, sticky="w", pady=(0, 6)
+        )
+        self.canvas = tk.Canvas(self, width=980, height=230, background="white", highlightthickness=0)
+        self.canvas.grid(row=1, column=0, sticky="nsew")
+        ttk.Label(self, textvariable=self.point_text).grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.canvas.bind("<Configure>", self.redraw)
+        self.canvas.bind("<Motion>", self.show_point)
+        self.canvas.bind("<Leave>", self.clear_point)
+        self.canvas.bind("<Button-1>", self.select_point)
+
+    def set_data(self, rows, year):
+        self.data = sorted(
+            [(str(row[0]), row[2]) for row in rows], key=lambda item: int(item[0][-2:])
+        )
+        self.selected_period = None
+        self.has_result = True
+        self.title_text.set(f"Ukupni anuiteti po mesecima — {year} (RSD)")
+        self.clear_point()
+        self.redraw()
+
+    @staticmethod
+    def format_amount(value):
+        return f"{value:,.2f}".replace(",", " ").replace(".", ",")
+
+    def redraw(self, event=None):
+        canvas = self.canvas
+        canvas.delete("all")
+        self.points.clear()
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        if width <= 1:
+            width = int(canvas.cget("width"))
+        if height <= 1:
+            height = int(canvas.cget("height"))
+        values = [float(amount) for period, amount in self.data if amount is not None]
+        if not values or width < 280 or height < 130:
+            message = "Pokreni mesečni prikaz za izabranu godinu."
+            if self.has_result:
+                message = "Nema dostupnih iznosa za grafikon u izabranoj godini."
+            if values:
+                message = "Povećaj prostor za grafikon pomeranjem razdelnika."
+            canvas.create_text(width / 2, height / 2, text=message, fill="#64748b", font=("Segoe UI", 10))
+            return
+
+        lower, upper = min(0, min(values)), max(0, max(values))
+        if lower == upper:
+            upper = lower + 1
+        raw_step = (upper - lower) / 4
+        magnitude = 10 ** math.floor(math.log10(raw_step))
+        step = max(0.01, next(scale * magnitude for scale in (1, 2, 2.5, 5, 10) if scale * magnitude >= raw_step))
+        lower = math.floor(lower / step) * step
+        upper = math.ceil(upper / step) * step
+        ticks = [lower + index * step for index in range(round((upper - lower) / step) + 1)]
+        labels = [self.format_amount(value) if step < 1 else f"{value:,.0f}".replace(",", " ") for value in ticks]
+        left = max(78, max(len(label) for label in labels) * 7 + 18)
+        right, top, bottom = width - 24, 24, height - 43
+        plot_width, plot_height = right - left, bottom - top
+
+        for value, label in zip(ticks, labels):
+            y = bottom - (value - lower) / (upper - lower) * plot_height
+            canvas.create_line(left, y, right, y, fill="#e2e8f0", tags="grid")
+            canvas.create_text(left - 10, y, text=label, anchor="e", fill="#475569", font=("Segoe UI", 9), tags="axis")
+        canvas.create_line(left, top, left, bottom, right, bottom, fill="#94a3b8", tags="axis")
+        canvas.create_text(left, 8, text="RSD", anchor="w", fill="#475569", font=("Segoe UI", 9), tags="axis")
+        for month in range(1, 13):
+            x = left + (month - 1) / 11 * plot_width
+            canvas.create_line(x, bottom, x, bottom + 4, fill="#94a3b8", tags="axis")
+            canvas.create_text(x, bottom + 15, text=f"{month:02d}", fill="#475569", font=("Segoe UI", 9), tags="month")
+        canvas.create_text((left + right) / 2, height - 5, text="Mesec", anchor="s", fill="#475569", font=("Segoe UI", 9), tags="axis")
+
+        previous = None
+        for period, amount in self.data:
+            month = int(period[-2:])
+            if amount is None:
+                previous = None
+                continue
+            x = left + (month - 1) / 11 * plot_width
+            y = bottom - (float(amount) - lower) / (upper - lower) * plot_height
+            point = {"period": period, "amount": amount, "month": month, "x": x, "y": y}
+            if previous is not None and month == previous["month"] + 1:
+                canvas.create_line(previous["x"], previous["y"], x, y, fill="#2563eb", width=2, tags="series")
+            self.points.append(point)
+            previous = point
+        for point in self.points:
+            selected = point["period"] == self.selected_period
+            radius = 6 if selected else 4
+            canvas.create_oval(
+                point["x"] - radius, point["y"] - radius,
+                point["x"] + radius, point["y"] + radius,
+                fill="#f97316" if selected else "#2563eb", outline="white", width=1.5, tags="point"
+            )
+
+    def nearest_point(self, event):
+        point = min(
+            self.points, key=lambda item: (item["x"] - event.x) ** 2 + (item["y"] - event.y) ** 2,
+            default=None,
+        )
+        if point is not None and (point["x"] - event.x) ** 2 + (point["y"] - event.y) ** 2 <= 100:
+            return point
+        return None
+
+    def show_point(self, event):
+        point = self.nearest_point(event)
+        if point is None:
+            self.clear_point()
+            return
+        self.canvas.configure(cursor="hand2")
+        self.point_text.set(f"{point['period']} — {self.format_amount(point['amount'])} RSD")
+
+    def clear_point(self, event=None):
+        self.canvas.configure(cursor="")
+        self.point_text.set("Pređi mišem preko tačke za iznos; klikni za izbor reda u tabeli.")
+
+    def select_point(self, event):
+        point = self.nearest_point(event)
+        if point is not None:
+            self.on_select(point["period"])
+
+    def select_period(self, period):
+        if period != self.selected_period:
+            self.selected_period = period
+            self.redraw()
+
+
 class CollectionReportWindow(tk.Toplevel):
     def __init__(self, parent, connection):
         super().__init__(parent)
@@ -1266,8 +1792,8 @@ class CollectionReportWindow(tk.Toplevel):
             },
         }
         self.title("Analitička obrada - planirana naplata")
-        self.geometry("1120x560")
-        self.minsize(900, 420)
+        self.geometry(f"1120x{min(780, max(560, self.winfo_screenheight() - 110))}")
+        self.minsize(900, 520)
         self.year = tk.StringVar(master=self, value="2027")
         self.mode = tk.StringVar(master=self, value="Mesečno")
         self.applied_year = None
@@ -1311,8 +1837,10 @@ class CollectionReportWindow(tk.Toplevel):
             ("ukupno_glavnice", "Ukupno glavnice (RSD)", 240),
             ("ukupno_kamate", "Ukupno kamate (RSD)", 240),
         )
-        table_frame = ttk.Frame(frame)
-        table_frame.grid(row=3, column=0, sticky="nsew")
+        self.report_panes = ttk.Panedwindow(frame, orient="vertical")
+        self.report_panes.grid(row=3, column=0, sticky="nsew")
+        table_frame = ttk.Frame(self.report_panes)
+        self.report_panes.add(table_frame, weight=3)
         table_frame.columnconfigure(0, weight=1)
         table_frame.rowconfigure(0, weight=1)
         self.table = ttk.Treeview(
@@ -1326,6 +1854,9 @@ class CollectionReportWindow(tk.Toplevel):
         vertical.grid(row=0, column=1, sticky="ns")
         horizontal.grid(row=1, column=0, sticky="ew")
         self.table.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        self.annuity_chart = MonthlyAnnuityChart(self.report_panes, self.select_chart_month)
+        self.report_panes.add(self.annuity_chart, weight=2)
+        self.table.bind("<<TreeviewSelect>>", self.highlight_chart_month)
         ttk.Label(frame, textvariable=self.status).grid(row=4, column=0, sticky="w", pady=(8, 0))
         self.year_entry.bind("<Return>", self.show_results)
         self.bind("<F5>", self.refresh)
@@ -1341,6 +1872,21 @@ class CollectionReportWindow(tk.Toplevel):
 
     def show_results(self, event=None):
         return self.load_results(self.year.get(), self.mode.get())
+
+    def select_chart_month(self, period):
+        for item, row in self.row_values.items():
+            if str(row[0]) == period:
+                self.table.selection_set(item)
+                self.table.focus(item)
+                self.table.see(item)
+                self.annuity_chart.select_period(period)
+                break
+
+    def highlight_chart_month(self, event=None):
+        selection = self.table.selection()
+        row = self.row_values.get(selection[0]) if selection else None
+        period = str(row[0]) if row is not None and self.applied_mode == "Mesečno" else None
+        self.annuity_chart.select_period(period)
 
     def refresh(self, event=None):
         if self.applied_year is None:
@@ -1382,4 +1928,11 @@ class CollectionReportWindow(tk.Toplevel):
         self.status.set(
             f"Prikazano {report['row_label']}: {len(rows)}" if rows else "Nema planirane naplate za izabranu godinu."
         )
+        chart_visible = str(self.annuity_chart) in self.report_panes.panes()
+        if mode == "Mesečno":
+            if not chart_visible:
+                self.report_panes.add(self.annuity_chart, weight=2)
+            self.annuity_chart.set_data(rows, year)
+        elif chart_visible:
+            self.report_panes.forget(self.annuity_chart)
         return True

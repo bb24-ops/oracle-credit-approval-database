@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import oracledb
 
 from tables import TABLES
@@ -175,6 +177,58 @@ def fetch_page(connection, table_name, page, page_size):
         cursor.execute(
             config["select"],
             {"offset_rows": page * page_size, "page_size": page_size},
+        )
+        rows = cursor.fetchall()
+    return rows, total, page, page_count
+
+
+def fetch_plan_partitions(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT partition_name
+              FROM user_tab_partitions
+             WHERE table_name = 'STAVKAPLANA_H_PART'
+             ORDER BY partition_position
+        """)
+        return [row[0] for row in cursor.fetchall()]
+
+
+def fetch_partition_items_page(connection, partition_name, plan_id, period, page, page_size):
+    # Oracle does not accept a bind for a partition identifier. Quote its exact
+    # name and escape embedded quotes; all search values remain bind parameters.
+    quoted_partition = '"' + partition_name.replace('"', '""') + '"'
+    source = f"StavkaPlana_H_Part PARTITION ({quoted_partition}) s"
+    conditions = []
+    parameters = {}
+    if plan_id != "":
+        conditions.append("s.idPlana = TO_NUMBER(:idPlana)")
+        parameters["idPlana"] = plan_id
+    if period != "":
+        conditions.append("s.period = TO_NUMBER(:period)")
+        parameters["period"] = period
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT COUNT(*) FROM " + source + where, parameters)
+        total = cursor.fetchone()[0]
+        page_count = max(1, (total + page_size - 1) // page_size)
+        page = min(page, page_count - 1)
+        cursor.execute(
+            """
+                SELECT :partition_name AS particija,
+                       s.idPlana, s.period,
+                       TO_CHAR(s.datumDospeca, 'DD.MM.YYYY') AS datumDospeca,
+                       s.planiranaIsplataKredita, s.drugeIsplate, s.anuitet,
+                       s.deoGlavnice, s.deoKamate, s.drugeUplate,
+                       s.stanjeKredita, s.tokDepozita, s.opis,
+                       s.netoNovcaniTok, s.diskontovaniNetoTok
+                  FROM
+            """ + source + where + """
+                 ORDER BY s.datumDospeca, s.idPlana, s.period
+                 OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
+            """,
+            {**parameters, "partition_name": partition_name,
+             "offset_rows": page * page_size, "page_size": page_size},
         )
         rows = cursor.fetchall()
     return rows, total, page, page_count
@@ -421,6 +475,107 @@ def refresh_latest_income(connection, income_id):
         row = cursor.fetchone()
     connection.commit()
     return row
+
+
+def fetch_due_date_index(connection):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT index_name, index_type, uniqueness, status, visibility
+              FROM user_indexes
+             WHERE table_name = 'STAVKAPLANA' AND index_name = 'IX_STAVKA_DOSPECE'
+        """)
+        return cursor.fetchone()
+
+
+def analyze_due_date_index(connection, date_from, date_to, *, measure=False, access_mode="FULL"):
+    # Oracle validates the free input. Only dates returned by Oracle become
+    # SQL literals, so EXPLAIN and the benchmark see the same concrete values.
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT TO_DATE(:date_from, 'FXDD.MM.YYYY'),
+                   TO_DATE(:date_to, 'FXDD.MM.YYYY') FROM dual
+        """, {"date_from": date_from, "date_to": date_to})
+        first, last = cursor.fetchone()
+
+    def date_literal(value):
+        if value is None:
+            return "CAST(NULL AS DATE)"
+        return f"DATE '{value.year:04d}-{value.month:02d}-{value.day:02d}'"
+
+    access_hints = {"FULL": "FULL(s)", "INDEX": "INDEX_ASC(s IX_STAVKA_DOSPECE)"}
+    sql = (
+        f"SELECT /*+ {access_hints[access_mode]} NO_PARALLEL(s) NO_RESULT_CACHE */ COUNT(*)\n"
+        "FROM StavkaPlana s\n"
+        f"WHERE s.datumDospeca >= {date_literal(first)}\n"
+        f"  AND s.datumDospeca < {date_literal(last)}"
+    )
+    index = fetch_due_date_index(connection)
+    identifier = "BP3UI_" + uuid4().hex[:24]
+    with connection.cursor() as cursor:
+        # EXPLAIN is DML. A scoped rollback removes only this temporary plan,
+        # preserving any earlier work on the shared connection.
+        cursor.execute(f"SAVEPOINT {identifier}")
+        try:
+            cursor.execute(f"EXPLAIN PLAN SET STATEMENT_ID = '{identifier}' FOR\n{sql}")
+            cursor.execute(
+                "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, :statement_id, 'TYPICAL'))",
+                {"statement_id": identifier},
+            )
+            plan = [row[0] or "" for row in cursor.fetchall()]
+            cursor.execute("""
+                SELECT operation, options, object_name FROM PLAN_TABLE
+                 WHERE statement_id = :statement_id ORDER BY id
+            """, {"statement_id": identifier})
+            operations = cursor.fetchall()
+            full_scan = any(operation == "TABLE ACCESS" and options == "FULL" and name == "STAVKAPLANA"
+                            for operation, options, name in operations)
+            index_range = any(operation == "INDEX" and options in ("RANGE SCAN", "RANGE SCAN DESCENDING")
+                              and name == "IX_STAVKA_DOSPECE" for operation, options, name in operations)
+            verified = full_scan if access_mode == "FULL" else index_range and not full_scan
+            result = {
+                "sql": sql, "plan": plan, "index": index, "measurement": None,
+                "access_mode": access_mode, "access_verified": verified, "period": (first, last),
+            }
+            # Hints can be ignored. Never label another access path as the
+            # requested experiment or time it as if the hint had been honored.
+            if measure and verified:
+                outputs = {name: cursor.var(oracledb.DB_TYPE_NUMBER)
+                           for name in ("matched_rows", "checksum", "total_ms", "average_ms")}
+                count_into = sql.replace("COUNT(*)", "COUNT(*) INTO l_broj", 1)
+                cursor.execute(f"""
+                    DECLARE
+                        l_ponavljanja CONSTANT PLS_INTEGER := 500;
+                        l_broj NUMBER;
+                        l_zbir NUMBER := 0;
+                        l_pocetak NUMBER;
+                        l_trajanje NUMBER;
+                    BEGIN
+                        FOR i IN 1..5 LOOP
+                            {count_into};
+                        END LOOP;
+                        l_pocetak := DBMS_UTILITY.GET_TIME;
+                        FOR i IN 1..l_ponavljanja LOOP
+                            {count_into};
+                            l_zbir := l_zbir + l_broj;
+                        END LOOP;
+                        l_trajanje := MOD(DBMS_UTILITY.GET_TIME - l_pocetak + 4294967296, 4294967296);
+                        :matched_rows := l_broj;
+                        :checksum := l_zbir;
+                        :total_ms := l_trajanje * 10;
+                        :average_ms := ROUND(l_trajanje * 10 / l_ponavljanja, 4);
+                    END;
+                """, outputs)
+                result["measurement"] = {name: variable.getvalue() for name, variable in outputs.items()}
+                result["measurement"]["repetitions"] = 500
+        except Exception as error:
+            try:
+                cursor.execute(f"ROLLBACK TO SAVEPOINT {identifier}")
+            except oracledb.Error as cleanup_error:
+                # Keep the original error visible if scoped cleanup also fails.
+                raise error from cleanup_error
+            raise
+        cursor.execute(f"ROLLBACK TO SAVEPOINT {identifier}")
+    return result
 
 
 def execute_change(connection, sql, parameters):

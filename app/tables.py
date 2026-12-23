@@ -1082,8 +1082,8 @@ TABLES = {
             SELECT idPlana, period, TO_CHAR(datumDospeca, 'DD.MM.YYYY') AS datumDospeca,
                    planiranaIsplataKredita, drugeIsplate, anuitet, deoGlavnice, deoKamate,
                    drugeUplate, stanjeKredita, tokDepozita, opis, netoNovcaniTok, diskontovaniNetoTok
-              FROM StavkaPlana_H_Part
-             ORDER BY idPlana, period
+              FROM StavkaPlana_H_Part s
+             ORDER BY s.datumDospeca, s.idPlana, s.period
              OFFSET :offset_rows ROWS FETCH NEXT :page_size ROWS ONLY
         """,
         "count": "SELECT COUNT(*) FROM StavkaPlana_H_Part",
