@@ -19,16 +19,23 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `database.py` | Connection handling, CRUD pages/transactions, paginated graph/hybrid queries and monthly/yearly/TOP-3 analytic-view queries. |
 | `tables.py` | The short `TABLES` registry: imports definitions and preserves the order of the table menu. |
 | `table_definitions/<table>.py` | One table/view per file: the `CONFIG` dictionary with its title, columns, keys and explicit CRUD SQL. |
+| `forms/poslodavac_form.py` | Employer add/edit window: field labels, entries, editable place dropdown and its selection callbacks. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
-The entry modules and the `table_definitions` package must remain together in the `app` directory. The UI requests database operations and displays their results; database helpers do not create windows or dialogs. On a write error, the UI requests rollback through the database module and displays the original message.
+The entry modules and the `table_definitions` and `forms` packages must remain together in the `app` directory. The UI requests database operations and displays their results; database helpers do not create windows or dialogs. On a write error, the UI requests rollback through the database module and displays the original message.
 
 ### Refactoring step 1: table definitions
 
 All 32 table/view definitions have been moved into separate modules without changing their SQL strings, configuration values or menu order. For example, `table_definitions/poslodavac.py` contains the employer columns and CRUD statements, while `table_definitions/klijent.py` contains the client definition. `tables.py` imports the dictionaries and exposes the same `TABLES` interface as before. These dictionaries describe explicit SQL operations; they are not ORM entity models.
 
-This first step changes only table-definition organization and documentation. Forms, selectors and report windows still reside in `ui.py`; splitting those is a separate next step. Existing database objects, dependencies and the application launch command remain the same.
+The first step changed only table-definition organization and documentation. Existing database objects, dependencies and the application launch command remain the same.
+
+### Refactoring step 2: employer form
+
+The employer add/edit form is now `PoslodavacForm` in `forms/poslodavac_form.py`. `DatabaseApp.open_record_form()` routes only `Poslodavac` to this class; all other forms still use their existing code in `ui.py`. Form labels are in the new file's `FIELD_LABELS` dictionary, separately from the main table headings in `table_definitions/poslodavac.py`. `create_place_combobox()` builds the editable place dropdown, while `select_place()` and `update_place_label()` map labels to IDs and keep the display synchronized.
+
+The form supplies its values/widgets and original key to the existing shared `DatabaseApp.save_record()` method. SQL selection, transactions, errors and refresh behavior remain in that shared path. The form adds no input validation, keeps manual IDs and empty input available, and remains usable when place lookup fails. This step does not change SQL, table definitions, database objects or dependencies.
 
 ## Requirements and setup
 
@@ -228,4 +235,6 @@ The chart extension passes 170 local checks, including those 162 checks. New cas
 
 The index-comparison extension passes 185 local checks, including those 170 checks. It verifies both requested access paths, preservation of both measurements, saved-plan switching, period changes, ignored hints and missing/invisible indexes, matching counts, ratio safeguards, date boundaries, raw invalid input, OUT-bind display, checksums, temporary-plan cleanup, preservation of earlier uncommitted work, original errors and retained results, and window lifecycle. Native Tk widgets and local SQL/savepoints are exercised; Oracle EXPLAIN, PL/SQL timing and OUT binds use test-only fixtures. Native Oracle plans and actual performance must be verified against the existing BP3_NOVI connection in the running application.
 
-The table-definition refactor passes 189 local checks, including those 185 checks. All 32 dictionaries and SQL strings are compared with the pre-refactor version, along with menu order and the unchanged UI/database/entry-point files. An additional native Tk check temporarily changes a label/title in one table definition and verifies the visible table heading, form label and title without changing SQL or database contents. The source configuration is restored after the check.
+At step 1, the table-definition refactor was verified with 189 local checks, including those 185 checks. All 32 dictionaries and SQL strings were compared with the pre-refactor version, along with menu order and the unchanged UI/database/entry-point files. A native Tk check temporarily changed a label/title in one table definition and verified the visible table heading, form label and title without changing SQL or database contents. Employer form labels have since moved to their own form module at step 2.
+
+The employer-form suite passes 192 local checks, including the existing 185 CRUD/report/index checks. New checks exercise the dedicated form class, its labels and editable dropdown, named and manual place entry, prefill, original-key updates, commit/refresh, rollback with original errors and retained input, retry, cancellation, lookup failure, and delegation to the shared save method. They also verify that the other forms, report classes, SQL definitions and database code are unchanged. These are native Tk widgets and local SQL fixtures; native Oracle behavior is still checked in the running application.

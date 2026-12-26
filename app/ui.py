@@ -4,6 +4,7 @@ from datetime import datetime
 from tkinter import messagebox, ttk
 
 import database
+from forms.poslodavac_form import PoslodavacForm
 from tables import TABLES
 
 
@@ -347,6 +348,9 @@ class DatabaseApp:
         return {f"key_{name}": values[name] for name in config["key_fields"]}
 
     def open_record_form(self, record=None):
+        if self.current_table == "Poslodavac":
+            PoslodavacForm(self, record)
+            return
         places = []
         employers = []
         banks = []
@@ -357,7 +361,7 @@ class DatabaseApp:
         debt_types = []
         municipalities = []
         general_information_lookups = {field: [] for field in ("idVrsteKredita", "idValute", "idRoka", "idIznosa", "kategorijaKorisnika")}
-        has_place_lookup = self.current_table in ("Poslodavac", "Klijent", "Klijent_V_Pre", "Klijent_V_Detalji", "Klijent_V_Pun")
+        has_place_lookup = self.current_table in ("Klijent", "Klijent_V_Pre", "Klijent_V_Detalji", "Klijent_V_Pun")
         try:
             if has_place_lookup:
                 places = database.fetch_places(self.connection)
