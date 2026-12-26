@@ -1,6 +1,6 @@
 # Oracle Application - Tables and CRUD
 
-Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places, municipalities, repayment term ranges, loan amount ranges and general loan information profiles. SQL is written explicitly in `tables.py` and executed through `python-oracledb`, without an ORM.
+Python/Tkinter application for the existing Oracle BP3 database. It supports viewing, inserting, updating and deleting employers, clients, current accounts, employment, income, monthly income, loan requests, credit decisions, loan contracts, repayment plans, their installment rows, debt items, debt types, authorized signers, final decision statuses, repayment methods, credit analysts, credit committee chairs, loan types, currencies, banks, places, municipalities, repayment term ranges, loan amount ranges and general loan information profiles. CRUD SQL is written explicitly in the individual `table_definitions/` modules, registered in `tables.py`, and executed through `python-oracledb`, without an ORM.
 
 The **Grafovske pretrage** menu also provides parameterized common-employer and indirect-connection searches, plus hybrid loan-request and average-income reports using the existing `graf_klijenata` SQL property graph and relational tables. Each opens its own result window using the same Oracle connection.
 
@@ -17,10 +17,18 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `main.py` | Creates the main window, starts `DatabaseApp` and enters the event loop. |
 | `ui.py` | Login, menus, CRUD forms, navigation, graph/analytics windows and original database errors. |
 | `database.py` | Connection handling, CRUD pages/transactions, paginated graph/hybrid queries and monthly/yearly/TOP-3 analytic-view queries. |
-| `tables.py` | The `TABLES` dictionary with column definitions and manually written SQL for each supported table or view. |
+| `tables.py` | The short `TABLES` registry: imports definitions and preserves the order of the table menu. |
+| `table_definitions/<table>.py` | One table/view per file: the `CONFIG` dictionary with its title, columns, keys and explicit CRUD SQL. |
+| `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
-The four application modules must remain together in the `app` directory. The UI requests database operations and displays their results; database helpers do not create windows or dialogs. On a write error, the UI requests rollback through the database module and displays the original message.
+The entry modules and the `table_definitions` package must remain together in the `app` directory. The UI requests database operations and displays their results; database helpers do not create windows or dialogs. On a write error, the UI requests rollback through the database module and displays the original message.
+
+### Refactoring step 1: table definitions
+
+All 32 table/view definitions have been moved into separate modules without changing their SQL strings, configuration values or menu order. For example, `table_definitions/poslodavac.py` contains the employer columns and CRUD statements, while `table_definitions/klijent.py` contains the client definition. `tables.py` imports the dictionaries and exposes the same `TABLES` interface as before. These dictionaries describe explicit SQL operations; they are not ORM entity models.
+
+This first step changes only table-definition organization and documentation. Forms, selectors and report windows still reside in `ui.py`; splitting those is a separate next step. Existing database objects, dependencies and the application launch command remain the same.
 
 ## Requirements and setup
 
@@ -210,7 +218,7 @@ Plan Cost and Time are optimizer estimates. Timing uses `DBMS_UTILITY.GET_TIME`,
 
 The current free-input suite uses real Tkinter widgets and local SQL fixtures. It covers every field in all 32 table/view forms on insert and edit, arbitrary typed strings, original-key bindings, retained error input, named selection followed by manual IDs, payment-field independence, explicit interest input, and manual entry when lookups fail. The accompanying CRUD/graph/analytics regression checks continue to run.
 
-These tests simulate selected Oracle trigger-facing behavior and do not connect to the live Oracle instance. Confirm native constraints, trigger/procedure execution, graph queries, analytic views and partition routing with the existing BP3_NOVI database. The app still uses the same four modules and adds no dependencies or SQL migration.
+These tests simulate selected Oracle trigger-facing behavior and do not connect to the live Oracle instance. Confirm native constraints, trigger/procedure execution, graph queries, analytic views and partition routing with the existing BP3_NOVI database. This update adds no dependencies or SQL migration.
 
 The combined two-procedure/free-input/report suite passes 154 local checks. Procedure checks cover both real menu/windows, raw bound IDs, stored-result display, original errors and retained input, NULL results, commit/read failures with rollback, repeat calls, singleton/reopen behavior and independence from each other and the main table state. The latest-income checks include crossing a year boundary, an older larger amount, a NULL newest amount and no monthly rows. Test-only adapters simulate the procedures; native Oracle PL/SQL execution must still be verified in the running application.
 
@@ -219,3 +227,5 @@ The extended partition-search suite passes 162 local checks, including those 154
 The chart extension passes 170 local checks, including those 162 checks. New cases verify that plotted values match the successful query, month spacing and missing/NULL gaps, hover amounts and table selection, resizing without queries, retained chart/table state after database errors, mode switching, empty/zero/negative/single-point results, refresh and window lifecycle. Native Tk layout was also checked with the chart visible and after switching report modes. Analytic-view results are supplied by a local fixture; native Oracle analytic objects are not executed by these checks.
 
 The index-comparison extension passes 185 local checks, including those 170 checks. It verifies both requested access paths, preservation of both measurements, saved-plan switching, period changes, ignored hints and missing/invisible indexes, matching counts, ratio safeguards, date boundaries, raw invalid input, OUT-bind display, checksums, temporary-plan cleanup, preservation of earlier uncommitted work, original errors and retained results, and window lifecycle. Native Tk widgets and local SQL/savepoints are exercised; Oracle EXPLAIN, PL/SQL timing and OUT binds use test-only fixtures. Native Oracle plans and actual performance must be verified against the existing BP3_NOVI connection in the running application.
+
+The table-definition refactor passes 189 local checks, including those 185 checks. All 32 dictionaries and SQL strings are compared with the pre-refactor version, along with menu order and the unchanged UI/database/entry-point files. An additional native Tk check temporarily changes a label/title in one table definition and verifies the visible table heading, form label and title without changing SQL or database contents. The source configuration is restored after the check.
