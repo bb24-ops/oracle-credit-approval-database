@@ -21,6 +21,7 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `table_definitions/<table>.py` | One table/view per file: the `CONFIG` dictionary with its title, columns, keys and explicit CRUD SQL. |
 | `forms/poslodavac_form.py` | Employer add/edit window: field labels, entries, editable place dropdown and its selection callbacks. |
 | `forms/klijent_form.py` | Client add/edit window: field labels, entries, editable place and M/Z gender dropdowns and their callbacks. |
+| `forms/tekuci_racun_form.py` | Current-account add/edit window: labels, editable status suggestions and manual owner JMBG entry. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -42,7 +43,13 @@ The form supplies its values/widgets and original key to the existing shared `Da
 
 `KlijentForm` in `forms/klijent_form.py` now owns the client add/edit window. Its `FIELD_LABELS` dictionary contains the nine form labels; the main table headings and CRUD SQL remain in `table_definitions/klijent.py`. `create_place_combobox()` provides place suggestions and ID mapping. `create_gender_combobox()` offers an empty value, `M` and `Z`. Both dropdowns remain editable and pass arbitrary manual input to the existing database path.
 
-The form uses the same shared save method, original-key handling, error display, commit/rollback and refresh behavior as the employer form. Place lookup errors still allow manual entry. `ui.py` dispatches the two extracted table forms to their own classes; vertical client fragments/views and all other forms remain in their existing code. No SQL, database objects, dependencies or employer-form code changed in this step.
+The form uses the same shared save method, original-key handling, error display, commit/rollback and refresh behavior as the employer form. Place lookup errors still allow manual entry. Vertical client fragments/views remain in their existing code. No SQL, database objects, dependencies or employer-form code changed in this step.
+
+### Refactoring step 4: current-account form
+
+`TekuciRacunForm` in `forms/tekuci_racun_form.py` now owns current-account add/edit UI. Form labels live in `FIELD_LABELS`. `STATUS_OPTIONS` and `create_status_combobox()` provide the editable suggestions `AKTIVAN`, `BLOKIRAN`, `ZATVOREN`, plus an empty value. Owner JMBG remains an ordinary text entry; opening the form does not load a list of clients or execute lookup queries.
+
+Saving still delegates to `DatabaseApp.save_record()` with the original account-number key. Status/date/owner checks remain in Oracle, with no automatic date changes or frontend validation. `ui.py` dispatches the three extracted forms to their classes; all other forms and existing report windows retain their code. Existing SQL, database objects, dependencies and employer/client form modules are unchanged.
 
 ## Requirements and setup
 
@@ -247,3 +254,5 @@ At step 1, the table-definition refactor was verified with 189 local checks, inc
 The employer-form suite passes 192 local checks, including the existing 185 CRUD/report/index checks. New checks exercise the dedicated form class, its labels and editable dropdown, named and manual place entry, prefill, original-key updates, commit/refresh, rollback with original errors and retained input, retry, cancellation, lookup failure, and delegation to the shared save method. They also verify that the other forms, report classes, SQL definitions and database code are unchanged. These are native Tk widgets and local SQL fixtures; native Oracle behavior is still checked in the running application.
 
 The client-form suite passes 200 local checks, including the 192 checks above. It covers all nine fields, place and M/Z dropdowns, free input, prefill and variable synchronization, original JMBG updates, insert/edit/delete, rollback and retry, lookup failure, local label changes, shared-save delegation and independence from the employer and vertical client forms. Native Tk widgets and SQL fixtures are used; no live Oracle connection is opened. The mapped client form was also checked at its normal and minimum widths.
+
+The current-account form suite passes 208 local checks, including the 200 checks above. New checks cover its five fields, three editable status suggestions, manual JMBG with leading zeroes, no lookups on opening, prefill, changed account-number keys, all three statuses, closing-date and owner-FK errors, rollback/retry, retained input, unrestricted raw values, shared-save delegation, labels and independence from existing forms. Native Tk widgets and SQL fixtures are used; native Oracle constraints/triggers are not executed by these local tests. The mapped form was checked at normal and minimum widths.

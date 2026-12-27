@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 import database
 from forms.klijent_form import KlijentForm
 from forms.poslodavac_form import PoslodavacForm
+from forms.tekuci_racun_form import TekuciRacunForm
 from tables import TABLES
 
 
@@ -355,6 +356,9 @@ class DatabaseApp:
         if self.current_table == "Klijent":
             KlijentForm(self, record)
             return
+        if self.current_table == "TekuciRacun":
+            TekuciRacunForm(self, record)
+            return
         places = []
         employers = []
         banks = []
@@ -609,11 +613,6 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", self.select_client_gender)
                 variable.trace_add("write", self.update_client_gender_label)
                 self.update_client_gender_label()
-            elif self.form_table == "TekuciRacun" and name == "statusRacuna":
-                entry = ttk.Combobox(
-                    frame, textvariable=variable,
-                    values=("", "AKTIVAN", "BLOKIRAN", "ZATVOREN"), state="normal",
-                )
             elif self.form_table in ("Zaposlenje", "PodatakOPrimanju") and name == "mbPoslodavca":
                 self.employer_labels = {
                     str(employer_id): f"{employer_name} (MB: {employer_id})"
