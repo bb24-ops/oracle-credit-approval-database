@@ -20,6 +20,7 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `tables.py` | The short `TABLES` registry: imports definitions and preserves the order of the table menu. |
 | `table_definitions/<table>.py` | One table/view per file: the `CONFIG` dictionary with its title, columns, keys and explicit CRUD SQL. |
 | `forms/poslodavac_form.py` | Employer add/edit window: field labels, entries, editable place dropdown and its selection callbacks. |
+| `forms/klijent_form.py` | Client add/edit window: field labels, entries, editable place and M/Z gender dropdowns and their callbacks. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -33,9 +34,15 @@ The first step changed only table-definition organization and documentation. Exi
 
 ### Refactoring step 2: employer form
 
-The employer add/edit form is now `PoslodavacForm` in `forms/poslodavac_form.py`. `DatabaseApp.open_record_form()` routes only `Poslodavac` to this class; all other forms still use their existing code in `ui.py`. Form labels are in the new file's `FIELD_LABELS` dictionary, separately from the main table headings in `table_definitions/poslodavac.py`. `create_place_combobox()` builds the editable place dropdown, while `select_place()` and `update_place_label()` map labels to IDs and keep the display synchronized.
+The employer add/edit form is `PoslodavacForm` in `forms/poslodavac_form.py`. `DatabaseApp.open_record_form()` routes `Poslodavac` to this class. Form labels are in the new file's `FIELD_LABELS` dictionary, separately from the main table headings in `table_definitions/poslodavac.py`. `create_place_combobox()` builds the editable place dropdown, while `select_place()` and `update_place_label()` map labels to IDs and keep the display synchronized.
 
 The form supplies its values/widgets and original key to the existing shared `DatabaseApp.save_record()` method. SQL selection, transactions, errors and refresh behavior remain in that shared path. The form adds no input validation, keeps manual IDs and empty input available, and remains usable when place lookup fails. This step does not change SQL, table definitions, database objects or dependencies.
+
+### Refactoring step 3: client form
+
+`KlijentForm` in `forms/klijent_form.py` now owns the client add/edit window. Its `FIELD_LABELS` dictionary contains the nine form labels; the main table headings and CRUD SQL remain in `table_definitions/klijent.py`. `create_place_combobox()` provides place suggestions and ID mapping. `create_gender_combobox()` offers an empty value, `M` and `Z`. Both dropdowns remain editable and pass arbitrary manual input to the existing database path.
+
+The form uses the same shared save method, original-key handling, error display, commit/rollback and refresh behavior as the employer form. Place lookup errors still allow manual entry. `ui.py` dispatches the two extracted table forms to their own classes; vertical client fragments/views and all other forms remain in their existing code. No SQL, database objects, dependencies or employer-form code changed in this step.
 
 ## Requirements and setup
 
@@ -238,3 +245,5 @@ The index-comparison extension passes 185 local checks, including those 170 chec
 At step 1, the table-definition refactor was verified with 189 local checks, including those 185 checks. All 32 dictionaries and SQL strings were compared with the pre-refactor version, along with menu order and the unchanged UI/database/entry-point files. A native Tk check temporarily changed a label/title in one table definition and verified the visible table heading, form label and title without changing SQL or database contents. Employer form labels have since moved to their own form module at step 2.
 
 The employer-form suite passes 192 local checks, including the existing 185 CRUD/report/index checks. New checks exercise the dedicated form class, its labels and editable dropdown, named and manual place entry, prefill, original-key updates, commit/refresh, rollback with original errors and retained input, retry, cancellation, lookup failure, and delegation to the shared save method. They also verify that the other forms, report classes, SQL definitions and database code are unchanged. These are native Tk widgets and local SQL fixtures; native Oracle behavior is still checked in the running application.
+
+The client-form suite passes 200 local checks, including the 192 checks above. It covers all nine fields, place and M/Z dropdowns, free input, prefill and variable synchronization, original JMBG updates, insert/edit/delete, rollback and retry, lookup failure, local label changes, shared-save delegation and independence from the employer and vertical client forms. Native Tk widgets and SQL fixtures are used; no live Oracle connection is opened. The mapped client form was also checked at its normal and minimum widths.
