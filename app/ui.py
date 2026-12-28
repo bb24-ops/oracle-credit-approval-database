@@ -7,6 +7,7 @@ import database
 from forms.klijent_form import KlijentForm
 from forms.poslodavac_form import PoslodavacForm
 from forms.tekuci_racun_form import TekuciRacunForm
+from forms.zaposlenje_form import ZaposlenjeForm
 from tables import TABLES
 
 
@@ -359,6 +360,9 @@ class DatabaseApp:
         if self.current_table == "TekuciRacun":
             TekuciRacunForm(self, record)
             return
+        if self.current_table == "Zaposlenje":
+            ZaposlenjeForm(self, record)
+            return
         places = []
         employers = []
         banks = []
@@ -373,10 +377,9 @@ class DatabaseApp:
         try:
             if has_place_lookup:
                 places = database.fetch_places(self.connection)
-            elif self.current_table in ("Zaposlenje", "PodatakOPrimanju"):
+            elif self.current_table == "PodatakOPrimanju":
                 employers = database.fetch_employers(self.connection)
-                if self.current_table == "PodatakOPrimanju":
-                    banks = database.fetch_banks(self.connection)
+                banks = database.fetch_banks(self.connection)
             elif self.current_table == "ZahtevZaKredit":
                 request_lookups = database.fetch_request_lookups(self.connection)
             elif self.current_table == "Odluka":
@@ -537,7 +540,7 @@ class DatabaseApp:
                 label += " (DD.MM.YYYY)"
             if has_place_lookup and name == "idMesta":
                 label = "Mesto"
-            elif self.form_table in ("Zaposlenje", "PodatakOPrimanju") and name == "mbPoslodavca":
+            elif self.form_table == "PodatakOPrimanju" and name == "mbPoslodavca":
                 label = "Poslodavac"
             elif self.form_table == "PodatakOPrimanju":
                 label = {
@@ -613,7 +616,7 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", self.select_client_gender)
                 variable.trace_add("write", self.update_client_gender_label)
                 self.update_client_gender_label()
-            elif self.form_table in ("Zaposlenje", "PodatakOPrimanju") and name == "mbPoslodavca":
+            elif self.form_table == "PodatakOPrimanju" and name == "mbPoslodavca":
                 self.employer_labels = {
                     str(employer_id): f"{employer_name} (MB: {employer_id})"
                     for employer_id, employer_name in employers
@@ -629,11 +632,6 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", self.select_employer)
                 variable.trace_add("write", self.update_employer_label)
                 self.update_employer_label()
-            elif self.form_table == "Zaposlenje" and name == "vrstaRadnogOdnosa":
-                entry = ttk.Combobox(
-                    frame, textvariable=variable,
-                    values=("", "Na neodredjeno", "Na odredjeno"), state="normal",
-                )
             elif self.form_table == "PodatakOPrimanju" and name == "idBanke":
                 self.bank_labels = {
                     str(bank_id): f"{bank_name} (ID: {bank_id})"

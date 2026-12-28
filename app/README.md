@@ -22,6 +22,7 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `forms/poslodavac_form.py` | Employer add/edit window: field labels, entries, editable place dropdown and its selection callbacks. |
 | `forms/klijent_form.py` | Client add/edit window: field labels, entries, editable place and M/Z gender dropdowns and their callbacks. |
 | `forms/tekuci_racun_form.py` | Current-account add/edit window: labels, editable status suggestions and manual owner JMBG entry. |
+| `forms/zaposlenje_form.py` | Employment add/edit window: labels, employer-name/MB mapping, editable employment types and manual client JMBG. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -50,6 +51,12 @@ The form uses the same shared save method, original-key handling, error display,
 `TekuciRacunForm` in `forms/tekuci_racun_form.py` now owns current-account add/edit UI. Form labels live in `FIELD_LABELS`. `STATUS_OPTIONS` and `create_status_combobox()` provide the editable suggestions `AKTIVAN`, `BLOKIRAN`, `ZATVOREN`, plus an empty value. Owner JMBG remains an ordinary text entry; opening the form does not load a list of clients or execute lookup queries.
 
 Saving still delegates to `DatabaseApp.save_record()` with the original account-number key. Status/date/owner checks remain in Oracle, with no automatic date changes or frontend validation. `ui.py` dispatches the three extracted forms to their classes; all other forms and existing report windows retain their code. Existing SQL, database objects, dependencies and employer/client form modules are unchanged.
+
+### Refactoring step 5: employment form
+
+`ZaposlenjeForm` in `forms/zaposlenje_form.py` now owns employment add/edit UI. Its eight form labels are in `FIELD_LABELS`. `create_employer_combobox()` loads employer suggestions with names and registration numbers; `select_employer()` and `update_employer_label()` map those labels to MB values. `EMPLOYMENT_TYPE_OPTIONS` and `create_employment_type_combobox()` define the employment-type suggestions. Client JMBG remains a manual text entry.
+
+Both dropdowns remain editable, including when employer lookup fails. Saving delegates to the existing shared method with the original two-part employment key. The copied employer name is passed to the same database code without adding frontend validation or automatic copying. The income form retains its own existing employer lookup. SQL, database objects, dependencies, other extracted forms and report windows are unchanged.
 
 ## Requirements and setup
 
@@ -256,3 +263,5 @@ The employer-form suite passes 192 local checks, including the existing 185 CRUD
 The client-form suite passes 200 local checks, including the 192 checks above. It covers all nine fields, place and M/Z dropdowns, free input, prefill and variable synchronization, original JMBG updates, insert/edit/delete, rollback and retry, lookup failure, local label changes, shared-save delegation and independence from the employer and vertical client forms. Native Tk widgets and SQL fixtures are used; no live Oracle connection is opened. The mapped client form was also checked at its normal and minimum widths.
 
 The current-account form suite passes 208 local checks, including the 200 checks above. New checks cover its five fields, three editable status suggestions, manual JMBG with leading zeroes, no lookups on opening, prefill, changed account-number keys, all three statuses, closing-date and owner-FK errors, rollback/retry, retained input, unrestricted raw values, shared-save delegation, labels and independence from existing forms. Native Tk widgets and SQL fixtures are used; native Oracle constraints/triggers are not executed by these local tests. The mapped form was checked at normal and minimum widths.
+
+The employment-form suite passes 217 local checks, including the 208 checks above. New cases cover all eight fields, distinct employer choices with duplicate names, MB values with leading zeroes, employment types, prefill and synchronization, manual inputs, both original-key bindings, copy/FK error rollback and retry, failed lookups, shared-save delegation, independent form labels and the existing income dropdown. The real Tk form was checked at its normal and minimum widths. These checks use local SQL fixtures and do not connect to Oracle or modify live data.
