@@ -23,6 +23,7 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `forms/klijent_form.py` | Client add/edit window: field labels, entries, editable place and M/Z gender dropdowns and their callbacks. |
 | `forms/tekuci_racun_form.py` | Current-account add/edit window: labels, editable status suggestions and manual owner JMBG entry. |
 | `forms/zaposlenje_form.py` | Employment add/edit window: labels, employer-name/MB mapping, editable employment types and manual client JMBG. |
+| `forms/podatak_o_primanju_form.py` | Income add/edit window: labels, bank/employer dropdowns, DA/NE mapping and manual JMBG and amounts. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -57,6 +58,12 @@ Saving still delegates to `DatabaseApp.save_record()` with the original account-
 `ZaposlenjeForm` in `forms/zaposlenje_form.py` now owns employment add/edit UI. Its eight form labels are in `FIELD_LABELS`. `create_employer_combobox()` loads employer suggestions with names and registration numbers; `select_employer()` and `update_employer_label()` map those labels to MB values. `EMPLOYMENT_TYPE_OPTIONS` and `create_employment_type_combobox()` define the employment-type suggestions. Client JMBG remains a manual text entry.
 
 Both dropdowns remain editable, including when employer lookup fails. Saving delegates to the existing shared method with the original two-part employment key. The copied employer name is passed to the same database code without adding frontend validation or automatic copying. The income form retains its own existing employer lookup. SQL, database objects, dependencies, other extracted forms and report windows are unchanged.
+
+### Refactoring step 6: income form
+
+`PodatakOPrimanjuForm` in `forms/podatak_o_primanju_form.py` now owns all eleven income-form fields. `FIELD_LABELS` contains their labels. Separate methods build the employer, bank and payment-flag dropdowns; `FLAG_LABELS` maps database values `0`/`1` to `NE`/`DA`. All inputs remain editable. Choosing a bank or a payment flag changes only that field, with no automatic bank, account or payment changes. Manual JMBG, raw IDs/codes and unknown values continue to reach the database.
+
+The form delegates saving to `DatabaseApp.save_record()`, retaining original-key handling, unchanged derived-column omission, database errors, rollback and retry. All three stored derived amounts remain editable so their existing database guards can be demonstrated. Lookup failures keep manual entry available. The six old employer/bank/flag callbacks and the income-specific widget branches have been removed from `ui.py`; the other forms, reports, explicit SQL, database objects and dependencies are unchanged.
 
 ## Requirements and setup
 
@@ -265,3 +272,5 @@ The client-form suite passes 200 local checks, including the 192 checks above. I
 The current-account form suite passes 208 local checks, including the 200 checks above. New checks cover its five fields, three editable status suggestions, manual JMBG with leading zeroes, no lookups on opening, prefill, changed account-number keys, all three statuses, closing-date and owner-FK errors, rollback/retry, retained input, unrestricted raw values, shared-save delegation, labels and independence from existing forms. Native Tk widgets and SQL fixtures are used; native Oracle constraints/triggers are not executed by these local tests. The mapped form was checked at normal and minimum widths.
 
 The employment-form suite passes 217 local checks, including the 208 checks above. New cases cover all eight fields, distinct employer choices with duplicate names, MB values with leading zeroes, employment types, prefill and synchronization, manual inputs, both original-key bindings, copy/FK error rollback and retry, failed lookups, shared-save delegation, independent form labels and the existing income dropdown. The real Tk form was checked at its normal and minimum widths. These checks use local SQL fixtures and do not connect to Oracle or modify live data.
+
+The current income-form suite passes 227 local checks, including the preceding 217 behavior checks. The structural comparisons explicitly allow only the six callbacks moved out of `DatabaseApp` and compare all other methods. New checks cover the eleven labels, editable dropdowns, lookup order, DA/NE and raw numeric codes, original-key updates, unchanged derived-column omission and all three database guards, independent payment choices, FK/CHECK errors, rollback/retry, raw input, failed lookups, shared saving, form independence and deletion. Native Tk layout was checked at normal and minimum widths. These are local SQL fixtures; no live Oracle connection is opened and no live data is changed.
