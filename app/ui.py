@@ -5,6 +5,7 @@ from tkinter import messagebox, ttk
 
 import database
 from forms.klijent_form import KlijentForm
+from forms.mesecno_primanje_form import MesecnoPrimanjeForm
 from forms.podatak_o_primanju_form import PodatakOPrimanjuForm
 from forms.poslodavac_form import PoslodavacForm
 from forms.tekuci_racun_form import TekuciRacunForm
@@ -366,6 +367,9 @@ class DatabaseApp:
             return
         if self.current_table == "PodatakOPrimanju":
             PodatakOPrimanjuForm(self, record)
+            return
+        if self.current_table == "MesecnoPrimanje":
+            MesecnoPrimanjeForm(self, record)
             return
         places = []
         request_lookups = {field: [] for field in ("idVrsteKredita", "idValute", "idInformacija")}

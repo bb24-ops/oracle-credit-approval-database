@@ -24,6 +24,7 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `forms/tekuci_racun_form.py` | Current-account add/edit window: labels, editable status suggestions and manual owner JMBG entry. |
 | `forms/zaposlenje_form.py` | Employment add/edit window: labels, employer-name/MB mapping, editable employment types and manual client JMBG. |
 | `forms/podatak_o_primanju_form.py` | Income add/edit window: labels, bank/employer dropdowns, DA/NE mapping and manual JMBG and amounts. |
+| `forms/mesecno_primanje_form.py` | Monthly-income add/edit window: five manual fields, form labels and the original three-part record key. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -64,6 +65,12 @@ Both dropdowns remain editable, including when employer lookup fails. Saving del
 `PodatakOPrimanjuForm` in `forms/podatak_o_primanju_form.py` now owns all eleven income-form fields. `FIELD_LABELS` contains their labels. Separate methods build the employer, bank and payment-flag dropdowns; `FLAG_LABELS` maps database values `0`/`1` to `NE`/`DA`. All inputs remain editable. Choosing a bank or a payment flag changes only that field, with no automatic bank, account or payment changes. Manual JMBG, raw IDs/codes and unknown values continue to reach the database.
 
 The form delegates saving to `DatabaseApp.save_record()`, retaining original-key handling, unchanged derived-column omission, database errors, rollback and retry. All three stored derived amounts remain editable so their existing database guards can be demonstrated. Lookup failures keep manual entry available. The six old employer/bank/flag callbacks and the income-specific widget branches have been removed from `ui.py`; the other forms, reports, explicit SQL, database objects and dependencies are unchanged.
+
+### Refactoring step 7: monthly-income form
+
+`MesecnoPrimanjeForm` in `forms/mesecno_primanje_form.py` owns monthly-income add/edit UI. Its `FIELD_LABELS` dictionary contains labels for the income ID, year, month, gross amount and net amount. All five fields remain editable text entries. Opening the form performs no lookups or database queries.
+
+Saving delegates to `DatabaseApp.save_record()` with all three original key values. Existing explicit SQL handles numeric conversion, and the database continues to enforce constraints and execute its income-maintenance triggers. Empty amounts, errors, rollback/retry, deletion and the other forms retain their existing behavior. This step changes only the form module, its dispatch and documentation.
 
 ## Requirements and setup
 
@@ -274,3 +281,5 @@ The current-account form suite passes 208 local checks, including the 200 checks
 The employment-form suite passes 217 local checks, including the 208 checks above. New cases cover all eight fields, distinct employer choices with duplicate names, MB values with leading zeroes, employment types, prefill and synchronization, manual inputs, both original-key bindings, copy/FK error rollback and retry, failed lookups, shared-save delegation, independent form labels and the existing income dropdown. The real Tk form was checked at its normal and minimum widths. These checks use local SQL fixtures and do not connect to Oracle or modify live data.
 
 The current income-form suite passes 227 local checks, including the preceding 217 behavior checks. The structural comparisons explicitly allow only the six callbacks moved out of `DatabaseApp` and compare all other methods. New checks cover the eleven labels, editable dropdowns, lookup order, DA/NE and raw numeric codes, original-key updates, unchanged derived-column omission and all three database guards, independent payment choices, FK/CHECK errors, rollback/retry, raw input, failed lookups, shared saving, form independence and deletion. Native Tk layout was checked at normal and minimum widths. These are local SQL fixtures; no live Oracle connection is opened and no live data is changed.
+
+The current monthly-income form suite passes 235 local checks, including the preceding 227 checks. New cases cover all five manual fields, no lookups on opening, decimal amounts, prefill, the original three-part key, unchanged peer rows, NULL/empty amount round trips, duplicate/FK/month-range/numeric errors, raw input, rollback and retry after commit failure, shared saving, local labels, deletion and independence from the income form. Native Tk layout was checked at normal and minimum widths. The fixtures do not execute native Oracle triggers or connect to the live database; all SQL definitions and database code remain byte-for-byte unchanged.
