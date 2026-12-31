@@ -25,6 +25,7 @@ The **Procedure > Osveži poslednje primanje** entry calls `osvezi_poslednje_pri
 | `forms/zaposlenje_form.py` | Employment add/edit window: labels, employer-name/MB mapping, editable employment types and manual client JMBG. |
 | `forms/podatak_o_primanju_form.py` | Income add/edit window: labels, bank/employer dropdowns, DA/NE mapping and manual JMBG and amounts. |
 | `forms/mesecno_primanje_form.py` | Monthly-income add/edit window: five manual fields, form labels and the original three-part record key. |
+| `forms/zahtev_za_kredit_form.py` | Loan-request add/edit window: labels, loan-type/currency/profile dropdowns, manual identity fields and ID mapping. |
 | `CODE_GUIDE.md` | A Serbian guide to finding the table definitions, labels and SQL, with examples for a project demonstration. |
 | `check_connection.py` | Independent command-line connection check from the first development step. |
 
@@ -71,6 +72,12 @@ The form delegates saving to `DatabaseApp.save_record()`, retaining original-key
 `MesecnoPrimanjeForm` in `forms/mesecno_primanje_form.py` owns monthly-income add/edit UI. Its `FIELD_LABELS` dictionary contains labels for the income ID, year, month, gross amount and net amount. All five fields remain editable text entries. Opening the form performs no lookups or database queries.
 
 Saving delegates to `DatabaseApp.save_record()` with all three original key values. Existing explicit SQL handles numeric conversion, and the database continues to enforce constraints and execute its income-maintenance triggers. Empty amounts, errors, rollback/retry, deletion and the other forms retain their existing behavior. This step changes only the form module, its dispatch and documentation.
+
+### Refactoring step 8: loan-request form
+
+`ZahtevZaKreditForm` in `forms/zahtev_za_kredit_form.py` owns all twelve request-form fields. `FIELD_LABELS` contains their labels. `create_lookup_combobox()` builds editable suggestions for loan type, currency and general-information profile. `select_lookup()` maps a selected label to its ID, while `update_lookup_label()` displays the corresponding label for an existing ID. Account number, income ID and JMBG remain manual entries, and choosing a lookup changes only that field.
+
+Saving uses the existing shared method, original request key and explicit SQL. Unchanged account/JMBG columns are omitted from UPDATE as before, allowing the existing database logic to handle account-owner copying and direct-copy protection. Lookup failures retain manual entry; unknown values and database errors follow the same rollback/retry path. The two old request-lookup callbacks and the request-specific widget branches have moved out of `ui.py`. Other forms, reports, dependencies and database objects retain their code.
 
 ## Requirements and setup
 
@@ -283,3 +290,5 @@ The employment-form suite passes 217 local checks, including the 208 checks abov
 The current income-form suite passes 227 local checks, including the preceding 217 behavior checks. The structural comparisons explicitly allow only the six callbacks moved out of `DatabaseApp` and compare all other methods. New checks cover the eleven labels, editable dropdowns, lookup order, DA/NE and raw numeric codes, original-key updates, unchanged derived-column omission and all three database guards, independent payment choices, FK/CHECK errors, rollback/retry, raw input, failed lookups, shared saving, form independence and deletion. Native Tk layout was checked at normal and minimum widths. These are local SQL fixtures; no live Oracle connection is opened and no live data is changed.
 
 The current monthly-income form suite passes 235 local checks, including the preceding 227 checks. New cases cover all five manual fields, no lookups on opening, decimal amounts, prefill, the original three-part key, unchanged peer rows, NULL/empty amount round trips, duplicate/FK/month-range/numeric errors, raw input, rollback and retry after commit failure, shared saving, local labels, deletion and independence from the income form. Native Tk layout was checked at normal and minimum widths. The fixtures do not execute native Oracle triggers or connect to the live database; all SQL definitions and database code remain byte-for-byte unchanged.
+
+The current request-form suite passes 244 local checks, including the preceding 235 behavior checks. Structural comparisons allow exactly the two callbacks moved into the request form and verify all other methods. New cases cover twelve labels, editable lookup choices, manual identity fields, query order, native layout, ID mapping, original-key updates, unchanged optional columns, owner-copy/guard simulations, FK failures, raw inputs, failed catalogs, duplicate descriptions, shared saving, deletion and the existing decision form. Tests use real Tk widgets and local SQL fixtures; no live Oracle connection is opened. SQL strings, database helpers and other form modules remain byte-for-byte unchanged.

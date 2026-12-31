@@ -9,6 +9,7 @@ from forms.mesecno_primanje_form import MesecnoPrimanjeForm
 from forms.podatak_o_primanju_form import PodatakOPrimanjuForm
 from forms.poslodavac_form import PoslodavacForm
 from forms.tekuci_racun_form import TekuciRacunForm
+from forms.zahtev_za_kredit_form import ZahtevZaKreditForm
 from forms.zaposlenje_form import ZaposlenjeForm
 from tables import TABLES
 
@@ -371,8 +372,10 @@ class DatabaseApp:
         if self.current_table == "MesecnoPrimanje":
             MesecnoPrimanjeForm(self, record)
             return
+        if self.current_table == "ZahtevZaKredit":
+            ZahtevZaKreditForm(self, record)
+            return
         places = []
-        request_lookups = {field: [] for field in ("idVrsteKredita", "idValute", "idInformacija")}
         decision_lookups = {field: [] for field in ("idNacinaOtplate", "idAnaliticara", "idPredsednika", "idStatusa", "idMesta")}
         contract_lookups = {field: [] for field in ("idValute", "idMesta", "idPotpisnika", "idVrsteKredita")}
         plan_lookups = {field: [] for field in ("idPotpisnika", "idValute")}
@@ -383,8 +386,6 @@ class DatabaseApp:
         try:
             if has_place_lookup:
                 places = database.fetch_places(self.connection)
-            elif self.current_table == "ZahtevZaKredit":
-                request_lookups = database.fetch_request_lookups(self.connection)
             elif self.current_table == "Odluka":
                 decision_lookups = database.fetch_decision_lookups(self.connection)
             elif self.current_table == "UgovorOKreditu":
@@ -407,7 +408,7 @@ class DatabaseApp:
         self.form = tk.Toplevel(self.root)
         self.form.title(f"{self.form_table} - {'Unos' if record is None else 'Izmena'}")
         height = 170 + len(config["columns"]) * 35
-        form_width = 760 if self.form_table in ("ZahtevZaKredit", "Odluka", "UgovorOKreditu", "PlanOtplate", "OpsteInformacije") else 600
+        form_width = 760 if self.form_table in ("Odluka", "UgovorOKreditu", "PlanOtplate", "OpsteInformacije") else 600
         self.form.geometry(f"{form_width}x{height}")
         self.form.minsize(form_width - 40, height)
         self.form.transient(self.root)
@@ -418,26 +419,6 @@ class DatabaseApp:
         self.form_widgets = {}
         self.form_option_values = {}
         self.original_values = {}
-        if self.form_table == "ZahtevZaKredit":
-            self.request_lookup_labels = {
-                "idVrsteKredita": {
-                    str(key): f"{name} (ID: {key})"
-                    for key, name in request_lookups["idVrsteKredita"]
-                },
-                "idValute": {
-                    str(key): f"{code} - {name} (ID: {key})"
-                    for key, code, name in request_lookups["idValute"]
-                },
-                "idInformacija": {
-                    str(key): f"{category} (ID: {key})"
-                    for key, category in request_lookups["idInformacija"]
-                },
-            }
-            self.request_lookup_ids = {
-                field: {"": "", **{label: key for key, label in labels.items()}}
-                for field, labels in self.request_lookup_labels.items()
-            }
-            self.request_lookup_choices = {}
         if self.form_table == "Odluka":
             self.decision_lookup_labels = {
                 "idNacinaOtplate": {
@@ -539,12 +520,6 @@ class DatabaseApp:
                 label += " (DD.MM.YYYY)"
             if has_place_lookup and name == "idMesta":
                 label = "Mesto"
-            elif self.form_table == "ZahtevZaKredit":
-                label = {
-                    "idVrsteKredita": "Vrsta kredita",
-                    "idValute": "Valuta",
-                    "idInformacija": "Opšte informacije",
-                }.get(name, label)
             elif self.form_table == "Odluka":
                 label = {
                     "idNacinaOtplate": "Način otplate",
@@ -607,17 +582,6 @@ class DatabaseApp:
                 entry.bind("<<ComboboxSelected>>", self.select_client_gender)
                 variable.trace_add("write", self.update_client_gender_label)
                 self.update_client_gender_label()
-            elif self.form_table == "ZahtevZaKredit" and name in self.request_lookup_labels:
-                choice = tk.StringVar(master=self.form)
-                self.request_lookup_choices[name] = choice
-                entry = ttk.Combobox(
-                    frame, textvariable=choice,
-                    values=tuple(self.request_lookup_ids[name]), state="normal",
-                )
-                self.form_option_values[name] = self.request_lookup_ids[name]
-                entry.bind("<<ComboboxSelected>>", lambda event, field=name: self.select_request_lookup(field))
-                variable.trace_add("write", lambda *args, field=name: self.update_request_lookup_label(field))
-                self.update_request_lookup_label(name)
             elif self.form_table == "Odluka" and name in self.decision_lookup_labels:
                 choice = tk.StringVar(master=self.form)
                 self.decision_lookup_choices[name] = choice
@@ -734,16 +698,6 @@ class DatabaseApp:
     def update_client_gender_label(self, *args):
         code = self.form_values["pol"].get()
         self.gender_choice.set(self.gender_labels.get(code, code))
-
-    def select_request_lookup(self, field):
-        label = self.request_lookup_choices[field].get()
-        self.form_values[field].set(self.request_lookup_ids[field].get(label, label))
-
-    def update_request_lookup_label(self, field):
-        key = self.form_values[field].get()
-        self.request_lookup_choices[field].set(
-            self.request_lookup_labels[field].get(key, key)
-        )
 
     def select_decision_lookup(self, field):
         label = self.decision_lookup_choices[field].get()
